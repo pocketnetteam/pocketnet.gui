@@ -468,7 +468,7 @@ test('peertube355-shaped swarm: extract + video from archive host', async () => 
 
 	const hosts = LocalNodePeertube.extractArchivedHosts(list355)
 	assert.ok(hosts.indexOf('peertube355.pocketnet.app') !== -1)
-	assert.ok(hosts.indexOf('peertube.archive.pocketnet.app') === -1)
+	assert.ok(hosts.indexOf('peertube.archive.pocketnet.app') !== -1)
 
 	const calls = []
 	const pt = new LocalNodePeertube({

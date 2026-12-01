@@ -1,7 +1,8 @@
 /**
  * Local Node Proxy — slim in-memory TTL cache + wait dedupe + entry cap.
- * Reduced ckeys from proxy16/server/cache.js (MVP subset only).
- * No smart multi-executor cache, no cache.block (Phase 7), no disk persist.
+ * Reduced ckeys from proxy16/server/cache.js.
+ * Phase 11: ckeys with `block` participate in cache.block(height) invalidation.
+ * No smart multi-executor cache, no disk persist.
  *
  * Cap: DEFAULT_MAX_ENTRIES (200). Eviction: oldest insert (FIFO); refresh
  * moves an existing key to the newest end on set (LRU-ish on write).
@@ -13,22 +14,40 @@ var LocalNodeCache = (function () {
 	 * TTL seconds — deliberate subset of proxy16/server/cache.js ckeys.
 	 * Sync debt: keep times aligned when those server keys change.
 	 * Android exception: getnodeinfo uses GETNODEINFO_TTL_ANDROID_S (30 min).
+	 * `block: 0` = invalidate when a taller block arrives (watermark updated in place).
 	 */
 	var GETNODEINFO_TTL_S = 360
 	var GETNODEINFO_TTL_ANDROID_S = 1800
 
 	var CKEYS = {
-		getlastcomments: { time: 960 },
-		getcomments: { time: 360 },
+		getlastcomments: { time: 960, block: 0 },
+		getcomments: { time: 360, block: 0 },
 		search: { time: 2000 },
 		gettags: { time: 82000 },
-		getnodeinfo: { time: GETNODEINFO_TTL_S },
-		getrawtransactionwithmessagebyid: { time: 460 },
-		gethierarchicalstrip: { time: 460 },
-		getprofilefeed: { time: 460 },
-		getsubscribesfeed: { time: 460 },
-		gethotposts: { time: 460 },
-		getuserprofile: { time: 560 },
+		getnodeinfo: { time: GETNODEINFO_TTL_S, block: 0 },
+		getrawtransactionwithmessagebyid: { time: 460, block: 0 },
+		gethierarchicalstrip: { time: 460, block: 0 },
+		getprofilefeed: { time: 460, block: 0 },
+		getsubscribesfeed: { time: 460, block: 0 },
+		gethotposts: { time: 460, block: 0 },
+		getuserprofile: { time: 560, block: 0 },
+	}
+
+	var cloneCkeys = function (src) {
+		var out = {}
+		var k
+		var meta
+
+		src = src || {}
+		for (k in src) {
+			if (!Object.prototype.hasOwnProperty.call(src, k)) continue
+			meta = src[k] || {}
+			out[k] = { time: meta.time }
+			if (typeof meta.block !== 'undefined') {
+				out[k].block = meta.block
+			}
+		}
+		return out
 	}
 
 	/**
@@ -62,19 +81,17 @@ var LocalNodeCache = (function () {
 
 	var resolveCkeys = function (options) {
 		var out
-		var k
 
 		options = options || {}
-		if (options.ckeys) return options.ckeys
-		if (!isAndroidEnv(options)) return CKEYS
+		if (options.ckeys) return cloneCkeys(options.ckeys)
 
-		out = {}
-		for (k in CKEYS) {
-			if (Object.prototype.hasOwnProperty.call(CKEYS, k)) {
-				out[k] = CKEYS[k]
+		out = cloneCkeys(CKEYS)
+		if (isAndroidEnv(options)) {
+			out.getnodeinfo = {
+				time: GETNODEINFO_TTL_ANDROID_S,
+				block: 0,
 			}
 		}
-		out.getnodeinfo = { time: GETNODEINFO_TTL_ANDROID_S }
 		return out
 	}
 
@@ -215,6 +232,46 @@ var LocalNodeCache = (function () {
 
 		self.size = function () {
 			return order.length
+		}
+
+		var clearMethodEntries = function (method) {
+			var prefix = String(method) + '::'
+			var i
+			var k
+
+			for (i = order.length - 1; i >= 0; i--) {
+				k = order[i]
+				if (!k || k.indexOf(prefix) !== 0) continue
+				deleteKey(k)
+				delete waiting[k]
+			}
+		}
+
+		/**
+		 * Invalidate block-tagged methods when chain height advances
+		 * (proxy16/server/cache.js cache.block — flat compound-key storage).
+		 * @returns {number} how many method buckets were cleared
+		 */
+		self.block = function (block) {
+			var height = Number(block && block.height) || 0
+			var method
+			var meta
+			var cleared = 0
+
+			if (!height) return 0
+
+			for (method in ckeys) {
+				if (!Object.prototype.hasOwnProperty.call(ckeys, method)) continue
+				meta = ckeys[method]
+				if (!meta || typeof meta.block === 'undefined') continue
+				if (!(meta.block < height)) continue
+
+				clearMethodEntries(method)
+				meta.block = height
+				cleared++
+			}
+
+			return cleared
 		}
 
 		/**

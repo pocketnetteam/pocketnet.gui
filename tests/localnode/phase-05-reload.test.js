@@ -165,7 +165,7 @@ test('init cold start: merge seeds + store; second init restores peer key', asyn
 			result: {
 				version: '0.22.19',
 				chain: 'main',
-				lastblock: { height: 10, hash: 'h' },
+				lastblock: { height: 4000000, hash: 'h' },
 			},
 		}
 	})
@@ -223,7 +223,7 @@ test('connected discovery persists peer; facade createStore defaults on', async 
 			result: {
 				version: '0.22.19',
 				chain: 'main',
-				lastblock: { height: 11, hash: 'h2' },
+				lastblock: { height: 4000001, hash: 'h2' },
 			},
 		}
 	})

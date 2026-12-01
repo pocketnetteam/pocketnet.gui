@@ -24,6 +24,45 @@ var LocalNodeManager = function (options) {
 	var transport =
 		options.transport ||
 		(typeof LocalNodeTransport !== 'undefined' ? LocalNodeTransport : null)
+
+	/** Slim RPC cache (Phase 11): node.addblock → cache.block when set. */
+	self.cache = options.cache || null
+
+	/**
+	 * Merge manager-level WSS options into per-node ctor opts (node wins).
+	 * Lets facade/tests inject WebSocket / disableWss once for all seeds.
+	 */
+	var mergeNodeOptions = function (nodeOptions) {
+		var out = {}
+		var k
+		var wssKeys = [
+			'WebSocket',
+			'Wss',
+			'tls',
+			'disableWss',
+			'maxReconnectAttempts',
+			'service',
+		]
+		var i
+		var key
+
+		nodeOptions = nodeOptions || {}
+		for (k in nodeOptions) {
+			if (Object.prototype.hasOwnProperty.call(nodeOptions, k)) {
+				out[k] = nodeOptions[k]
+			}
+		}
+		for (i = 0; i < wssKeys.length; i++) {
+			key = wssKeys[i]
+			if (
+				typeof out[key] === 'undefined' &&
+				typeof options[key] !== 'undefined'
+			) {
+				out[key] = options[key]
+			}
+		}
+		return out
+	}
 	var random =
 		typeof options.random === 'function' ? options.random : Math.random
 	var bestapplyMs =
@@ -231,12 +270,25 @@ var LocalNodeManager = function (options) {
 
 	/**
 	 * Create + add a LocalNode from options (sets manager reference).
+	 * Inherits manager WebSocket / Wss / tls / disableWss when unset on node.
 	 */
 	self.createNode = function (nodeOptions) {
 		var node
 		if (!NodeCtor) throw new Error('LocalNodeManager: LocalNode constructor required')
-		node = new NodeCtor(nodeOptions || {}, self)
+		node = new NodeCtor(mergeNodeOptions(nodeOptions), self)
 		return self.add(node) || node
+	}
+
+	/**
+	 * Re-open service WSS on all inited nodes (proxy16 manager.reservice).
+	 */
+	self.reservice = function () {
+		ensureUtil().each(self.nodes, function (node) {
+			if (node && node.inited && typeof node.reservice === 'function') {
+				node.reservice()
+			}
+		})
+		return self
 	}
 
 	self.initednodes = function () {
@@ -305,10 +357,20 @@ var LocalNodeManager = function (options) {
 	}
 
 	self.bestapply = function () {
+		var prev = self.bestnode
 		var node = self.selectProbability()
 		if (node) {
 			self.bestnode = node.key
 			self.bestnodeheight = node.height()
+			// Fresh service socket when sticky best changes (Phase 11).
+			if (
+				prev &&
+				prev !== self.bestnode &&
+				node.inited &&
+				typeof node.reservice === 'function'
+			) {
+				node.reservice()
+			}
 		}
 		return node || null
 	}
@@ -1081,12 +1143,17 @@ var LocalNodeManager = function (options) {
 	self.applyHealthResult = function (node, info, expectedChain) {
 		var height
 		var chain
+		var minMain
 
 		if (!node || !info) return false
 
 		node.applyNodeInfo(info)
 		chain = node.bchain || info.chain || info.bchain || null
 		height = node.height()
+		minMain =
+			constants && typeof constants.MIN_BLOCK_HEIGHT_MAIN === 'number'
+				? constants.MIN_BLOCK_HEIGHT_MAIN
+				: 0
 
 		if (expectedChain && chain && chain !== expectedChain) {
 			node.canuse = false
@@ -1097,6 +1164,14 @@ var LocalNodeManager = function (options) {
 		}
 
 		if (!height) {
+			node.canuse = false
+			node.allowRpc = false
+			node.init()
+			return false
+		}
+
+		// Dead/ancient mainnet peers: absolute floor (~6 months behind tip at ship time).
+		if (expectedChain === 'main' && minMain > 0 && height < minMain) {
 			node.canuse = false
 			node.allowRpc = false
 			node.init()

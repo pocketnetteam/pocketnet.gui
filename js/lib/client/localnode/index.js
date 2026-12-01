@@ -54,10 +54,25 @@ var LocalNodeProxy = function (app, options) {
 
 	var buildManager = function () {
 		var ManagerCtor =
-			typeof LocalNodeManager !== 'undefined' ? LocalNodeManager : null
+			typeof LocalNodeManager !== 'undefined'
+				? LocalNodeManager
+				: LocalNodeProxy.Manager || null
 		var opts
 
 		if (self.manager) return self.manager
+
+		if (
+			!ManagerCtor &&
+			typeof module !== 'undefined' &&
+			typeof require === 'function'
+		) {
+			try {
+				ManagerCtor = require('./manager.js')
+			} catch (e) {
+				ManagerCtor = null
+			}
+		}
+
 		if (!ManagerCtor) return null
 
 		opts = {
@@ -65,6 +80,23 @@ var LocalNodeProxy = function (app, options) {
 			seedEnv: self.app || options.seedEnv || null,
 			bestapplyInterval:
 				options.bestapplyInterval != null ? options.bestapplyInterval : 5000,
+			cache: self.cache || null,
+		}
+
+		// Phase 11: optional WSS injection for tests / explicit tls.
+		if (typeof options.WebSocket !== 'undefined') {
+			opts.WebSocket = options.WebSocket
+		}
+		if (typeof options.Wss !== 'undefined') opts.Wss = options.Wss
+		if (typeof options.tls !== 'undefined') opts.tls = options.tls
+		if (typeof options.disableWss !== 'undefined') {
+			opts.disableWss = options.disableWss
+		}
+		if (typeof options.maxReconnectAttempts !== 'undefined') {
+			opts.maxReconnectAttempts = options.maxReconnectAttempts
+		}
+		if (typeof options.service !== 'undefined') {
+			opts.service = options.service
 		}
 
 		if (options.store) {
@@ -83,6 +115,7 @@ var LocalNodeProxy = function (app, options) {
 		}
 
 		self.manager = new ManagerCtor(opts)
+		if (self.cache) self.manager.cache = self.cache
 		return self.manager
 	}
 
