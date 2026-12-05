@@ -82,6 +82,12 @@ var StatusBar = {
     show: function () {
         exec(null, null, 'StatusBar', 'show', []);
         StatusBar.isVisible = true;
+    },
+
+    // Android only: stable system bar sizes in CSS px ({ top, bottom, left, right }),
+    // the callback is called again when they change
+    onInsets: function (callback) {
+        exec(callback, null, 'StatusBar', '_insets', []);
     }
 };
 
