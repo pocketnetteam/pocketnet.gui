@@ -275,13 +275,15 @@ test('peertubeserversList: peertube355-shaped swarm is SoT rewrite host', async 
 	})
 
 	const list = await proxy.fetch('peertubeserversList')
+	// extractArchivedHosts includes original swarm hosts and archive map hosts
+	// (same contract as extractArchivedPeertubeHosts unit test above).
 	assert.ok(
 		list.archivedPeertubeServers.indexOf('peertube355.pocketnet.app') !== -1
 	)
 	assert.ok(
 		list.archivedPeertubeServers.indexOf(
 			'peertube.archive.pocketnet.app'
-		) === -1
+		) !== -1
 	)
 })
 

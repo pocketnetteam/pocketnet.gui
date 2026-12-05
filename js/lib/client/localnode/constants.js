@@ -27,6 +27,13 @@ var LocalNodeConstants = {
 	MIN_NODES_COUNT: 3,
 
 	/**
+	 * Absolute mainnet height floor: reject nodes older than ~6 months at ship time.
+	 * ~1 block/min → 6 * 43200 = 259200; tip ~4130041 (2026-11) → floor ~3850000.
+	 * Main only; bump every 6–12 months. Not a live tip check.
+	 */
+	MIN_BLOCK_HEIGHT_MAIN: 3850000,
+
+	/**
 	 * How many not-yet-inited nodes to probe on each find/init pass.
 	 * Client/mobile: fixed 5 (within architecture 3–5). Do not scale by user count.
 	 */

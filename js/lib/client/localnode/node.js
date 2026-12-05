@@ -1,6 +1,7 @@
 /**
- * Local Node Proxy — per-node statistic, penalty, rating (HTTP-only MVP).
- * Ported from proxy16/node/node.js with calcAvailability no longer gated on WSS.
+ * Local Node Proxy — per-node statistic, penalty, rating.
+ * Phase 11: optional service WebSocket (addblock); calcAvailability stays
+ * HTTP-valid when WSS is down (soft boost only when connected).
  */
 var LocalNode = function (options, manager) {
 	options = options || {}
@@ -11,6 +12,14 @@ var LocalNode = function (options, manager) {
 	var eventschecktime = 10000
 	var cachedrating = null
 	var chain = []
+	var lastnodeblock = null
+	var wssconnected = false
+	var wss = {
+		service: null,
+	}
+	var serviceReconnectTimer = null
+	var WSS_SOFT_BOOST = 1.12
+	var CHAIN_MAX = 30
 	var clockNow =
 		options.now ||
 		function () {
@@ -26,6 +35,17 @@ var LocalNode = function (options, manager) {
 		function (id) {
 			return clearTimeout(id)
 		}
+
+	var resolveWssCtor = function () {
+		if (options.Wss) return options.Wss
+		if (typeof LocalNodeWss !== 'undefined' && LocalNodeWss) return LocalNodeWss
+		try {
+			if (typeof require !== 'undefined') return require('./wss.js')
+		} catch (e) {
+			/* browser without global */
+		}
+		return null
+	}
 
 	self.host = options.host || ''
 	self.port = options.port || 38081
@@ -177,6 +197,148 @@ var LocalNode = function (options, manager) {
 			},
 		]
 		invalidateRatingCache()
+	}
+
+	self.chain = function () {
+		return chain
+	}
+
+	self.wssConnected = function () {
+		return !!wssconnected
+	}
+
+	/**
+	 * Live block from service WSS (or tests). Advances chain when taller;
+	 * optionally notifies manager.cache.block when present (Phase 11.3).
+	 */
+	self.addblock = function (block) {
+		var lastblock
+		var hash
+		var height
+		var cache
+
+		block = block || {}
+		hash = block.hash || block.blockhash
+		height = Number(block.height) || 0
+
+		if (!hash || !block.time || !height) return self
+
+		lastblock = self.lastblock()
+
+		if (!lastblock || lastblock.height < height) {
+			chain.push({
+				blockhash: hash,
+				time: block.time,
+				height: height,
+			})
+			while (chain.length > CHAIN_MAX) {
+				chain.shift()
+			}
+			invalidateRatingCache()
+		}
+
+		lastnodeblock = block
+
+		cache =
+			(manager && manager.cache) ||
+			options.cache ||
+			null
+		if (cache && typeof cache.block === 'function') {
+			cache.block(block)
+		}
+
+		return self
+	}
+
+	var clearServiceReconnect = function () {
+		if (serviceReconnectTimer != null) {
+			clockClearTimeout(serviceReconnectTimer)
+			serviceReconnectTimer = null
+		}
+	}
+
+	var closeService = function () {
+		clearServiceReconnect()
+		if (wss.service && typeof wss.service.disconnect === 'function') {
+			wss.service.disconnect()
+		}
+		wss.service = null
+		wssconnected = false
+	}
+
+	/**
+	 * Open service WSS in browser/Cordova (window.WebSocket) or when tests
+	 * inject options.WebSocket. Skip bare Node globals to avoid hanging CI
+	 * on real outbound sockets.
+	 */
+	var canOpenServiceWss = function () {
+		if (options.disableWss === true) return false
+		if (options.WebSocket) return true
+		if (
+			typeof window !== 'undefined' &&
+			typeof WebSocket !== 'undefined'
+		) {
+			return true
+		}
+		return false
+	}
+
+	var serviceConnection = function () {
+		var WssCtor
+		var servicePayload
+		var wssOpts
+
+		if (!canOpenServiceWss()) return
+		if (wss.service) return
+
+		WssCtor = resolveWssCtor()
+		if (!WssCtor) return
+
+		servicePayload =
+			options.service ||
+			(manager && typeof manager.service === 'function'
+				? manager.service()
+				: {}) ||
+			{}
+
+		wssOpts = {
+			WebSocket: options.WebSocket,
+			setTimeout: clockTimeout,
+			clearTimeout: clockClearTimeout,
+			tls: options.tls === true,
+		}
+		if (typeof options.maxReconnectAttempts === 'number') {
+			wssOpts.maxReconnectAttempts = options.maxReconnectAttempts
+		}
+
+		wss.service = new WssCtor(self, servicePayload, wssOpts).connect()
+
+		wss.service.on('open', function () {
+			wssconnected = true
+			invalidateRatingCache()
+		})
+
+		wss.service.on('close', function () {
+			wssconnected = false
+			invalidateRatingCache()
+		})
+
+		wss.service.on('disconnected', function () {
+			wss.service = null
+			wssconnected = false
+			invalidateRatingCache()
+			clearServiceReconnect()
+			serviceReconnectTimer = clockTimeout(function () {
+				serviceReconnectTimer = null
+				serviceConnection()
+			}, 60000)
+		})
+	}
+
+	self.reservice = function () {
+		closeService()
+		serviceConnection()
+		return self
 	}
 
 	self.applyNodeInfo = function (info) {
@@ -426,14 +588,20 @@ var LocalNode = function (options, manager) {
 		},
 
 		/**
-		 * MVP: HTTP-only availability. Do not gate on wssconnected.
+		 * HTTP remains valid when WSS is down (unlike proxy16 hard gate).
+		 * Soft boost when service WSS is connected.
 		 */
 		calcAvailability: function (s) {
+			var avail
+			var time
+			var rate
+			var timemult
+
 			if (!s || !s.count) return 0.01
 
-			var time = s.time
-			var rate = (s.rate || 0) + 1
-			var timemult = 1
+			time = s.time
+			rate = (s.rate || 0) + 1
+			timemult = 1
 
 			if (time && time > 0 && time <= 200) time = 200
 			if (time && time > 200 && time <= 400) time = 300
@@ -455,7 +623,9 @@ var LocalNode = function (options, manager) {
 			if (rate > 100 && rate <= 200) rate = 150
 			if (rate > 200) rate = 500
 
-			return (s.percent * s.percent) / (rate * time * timemult)
+			avail = (s.percent * s.percent) / (rate * time * timemult)
+			if (wssconnected) avail = avail * WSS_SOFT_BOOST
+			return avail
 		},
 
 		rating: function () {
@@ -598,6 +768,7 @@ var LocalNode = function (options, manager) {
 			allowRpc: self.allowRpc,
 			backward: self.backward || chainStatus.fork || chainStatus.difference > 20,
 			height: lastblock.height || 0,
+			service: wssconnected ? true : false,
 		}
 	}
 
@@ -605,6 +776,7 @@ var LocalNode = function (options, manager) {
 		self.inited = true
 		self.initedTime = clockNow()
 		invalidateRatingCache()
+		serviceConnection()
 		return self
 	}
 
@@ -614,6 +786,7 @@ var LocalNode = function (options, manager) {
 	}
 
 	self.destroy = function () {
+		closeService()
 		penalty.clear()
 		self.inited = false
 		self.initedTime = null
