@@ -144,18 +144,21 @@
   --color-yellow: 250, 230, 10;
   --color-not-catchy-grey: 72, 72, 72;
 }
+/* Old WebViews (Android 7: Chrome <= 119, often much older) may lack max() or env():
+   the fallbacks are the defaults set from js (app.js), never an invalid value. */
 :root {
   --app-margin-top-default: 0px;
-  --app-margin-top: 0px;
+  --app-margin-top: var(--app-margin-top-default);
   --app-margin-top-i: 0px;
   --app-margin-bottom-default: 0px;
   --keyboardheight: 0px;
-  --app-margin-bottom: max(env(safe-area-inset-bottom), var(--app-margin-bottom-default));
+  --app-margin-bottom: var(--app-margin-bottom-default);
 }
-@supports (width: max(1px, 1px)) {
+@supports (width: max(1px, 1px)) and (padding-top: env(safe-area-inset-top, 0px)) {
   :root {
-    --app-margin-top: max(env(safe-area-inset-top), var(--app-margin-top-default));
-    --app-margin-top-i: env(safe-area-inset-top);
+    --app-margin-top: max(env(safe-area-inset-top, 0px), var(--app-margin-top-default));
+    --app-margin-top-i: env(safe-area-inset-top, 0px);
+    --app-margin-bottom: max(env(safe-area-inset-bottom, 0px), var(--app-margin-bottom-default));
   }
 }
 /* iOS 11.0: supports constant() css function. (Assume all other inset vars are supported.) */

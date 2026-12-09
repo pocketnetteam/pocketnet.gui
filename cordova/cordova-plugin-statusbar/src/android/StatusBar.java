@@ -41,6 +41,7 @@ import org.apache.cordova.CordovaWebView;
 import org.apache.cordova.LOG;
 import org.apache.cordova.PluginResult;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 public class StatusBar extends CordovaPlugin {
     private static final String TAG = "StatusBar";
@@ -56,8 +57,14 @@ public class StatusBar extends CordovaPlugin {
     private static final String STYLE_DEFAULT = "default";
     private static final String STYLE_LIGHT_CONTENT = "lightcontent";
 
+    private static final String ACTION_INSETS = "_insets";
+
     private AppCompatActivity activity;
     private Window window;
+
+    // Stable system bar sizes in CSS px, sent to the subscriber of ACTION_INSETS
+    private JSONObject barInsets;
+    private CallbackContext insetsCallback;
 
     /**
      * Sets the context of the Command. This can then be used to do things like
@@ -113,6 +120,21 @@ public class StatusBar extends CordovaPlugin {
             case ACTION_READY:
                 boolean statusBarVisible = (window.getAttributes().flags & WindowManager.LayoutParams.FLAG_FULLSCREEN) == 0;
                 callbackContext.sendPluginResult(new PluginResult(PluginResult.Status.OK, statusBarVisible));
+                return true;
+
+            case ACTION_INSETS:
+                activity.runOnUiThread(() -> {
+                    insetsCallback = callbackContext;
+
+                    if (barInsets != null) {
+                        sendBarInsets();
+                        return;
+                    }
+
+                    PluginResult result = new PluginResult(PluginResult.Status.NO_RESULT);
+                    result.setKeepCallback(true);
+                    callbackContext.sendPluginResult(result);
+                });
                 return true;
 
             case ACTION_SHOW:
@@ -220,6 +242,7 @@ public class StatusBar extends CordovaPlugin {
 
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             clearMargins(webViewView);
+            updateBarInsets(insets);
 
             // Cordova's colored view behind the status bar must not cover the WebView.
             View statusBarView = root.findViewWithTag("statusBarView");
@@ -241,6 +264,46 @@ public class StatusBar extends CordovaPlugin {
         });
 
         ViewCompat.requestApplyInsets(root);
+    }
+
+    /**
+     * Old WebViews (Android 7-10 cannot update past Chrome 119 on Android 7) report 0 for
+     * env(safe-area-inset-*) under the system bars. The app reads the real bar sizes here
+     * (in CSS px) and uses them as the minimum margins. Stable sizes are used, so hiding
+     * the bars (fullscreen video) does not move the layout.
+     */
+    private void updateBarInsets(final WindowInsetsCompat insets) {
+        Insets bars = insets.getInsetsIgnoringVisibility(
+            WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
+        );
+
+        float density = activity.getResources().getDisplayMetrics().density;
+
+        if (density <= 0) return;
+
+        JSONObject value = new JSONObject();
+
+        try {
+            value.put("top", Math.round(bars.top / density));
+            value.put("bottom", Math.round(bars.bottom / density));
+            value.put("left", Math.round(bars.left / density));
+            value.put("right", Math.round(bars.right / density));
+        } catch (JSONException ignore) {
+            return;
+        }
+
+        if (barInsets != null && barInsets.toString().equals(value.toString())) return;
+
+        barInsets = value;
+        sendBarInsets();
+    }
+
+    private void sendBarInsets() {
+        if (insetsCallback == null || barInsets == null) return;
+
+        PluginResult result = new PluginResult(PluginResult.Status.OK, barInsets);
+        result.setKeepCallback(true);
+        insetsCallback.sendPluginResult(result);
     }
 
     private void clearMargins(final View view) {

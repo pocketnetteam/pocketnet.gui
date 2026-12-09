@@ -1,0 +1,59 @@
+name: Deploy Download Page
+
+# Publishes pages/download to GitHub Pages.
+# One-time setup: Settings -> Pages -> Source: "GitHub Actions".
+# The github-pages environment allows deploys from the default branch only
+# unless other branches are added in Settings -> Environments -> github-pages.
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'pages/download/**'
+      - 'favicon.svg'
+      - '.github/workflows/deploy.download.page.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout git repository
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            pages/download
+            favicon.svg
+          sparse-checkout-cone-mode: false
+
+      - name: Prepare site
+        run: |
+          mkdir -p _site
+          cp -r pages/download/. _site/
+          cp favicon.svg _site/logo.svg
+          touch _site/.nojekyll
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
