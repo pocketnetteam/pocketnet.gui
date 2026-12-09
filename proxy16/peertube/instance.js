@@ -139,7 +139,7 @@ var instance = function (host, ip, Roy) {
 
 		if (typeof url == 'function') url = url(data);
 
-		var timeout = p.timeout || ((self.archived || self.archiveDouble) ? 12000 : (Roy.parent.timeout() || 10000));
+		var timeout = p.timeout || Roy.parent.timeout() || 10000;
 
 		//Roy.parent.logger.w('peertube', 'info', `Request http://${host}${url}/` + method)
 
