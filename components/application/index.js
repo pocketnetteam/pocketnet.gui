@@ -24,7 +24,19 @@ var application = (function () {
       comments,
       hasReviewsSupport,
       pendingReviews = [],
-      pendingRating = null;
+      pendingRating = null,
+      miniappLoadedTimer = null,
+      miniappSocksRetryDone = false,
+      miniappSocksHeld = false;
+
+    var LOADED_TIMEOUT_MS = 18000;
+
+    var clearMiniappLoadedTimer = function () {
+      if (miniappLoadedTimer) {
+        clearTimeout(miniappLoadedTimer);
+        miniappLoadedTimer = null;
+      }
+    };
 
     var getPendingRatingFromStorage = function () {
       if (!application || !application.id || !userAddress) return null;
@@ -521,6 +533,149 @@ var application = (function () {
           }
         );
       },
+
+      releaseMiniappTorSocksIfHeld: function () {
+        clearMiniappLoadedTimer();
+
+        if (!miniappSocksHeld) return;
+
+        miniappSocksHeld = false;
+
+        if (
+          self.app.apps &&
+          typeof self.app.apps.releaseMiniappTorSocks === "function"
+        ) {
+          self.app.apps.releaseMiniappTorSocks();
+        }
+      },
+
+      acquireMiniappTorSocksOnce: function (reason) {
+        if (miniappSocksHeld) {
+          return Promise.resolve(true);
+        }
+
+        if (
+          !self.app.apps ||
+          typeof self.app.apps.acquireMiniappTorSocks !== "function"
+        ) {
+          return Promise.resolve(false);
+        }
+
+        return self.app.apps.acquireMiniappTorSocks(reason).then(function (ok) {
+          if (ok) {
+            miniappSocksHeld = true;
+
+            try {
+              sitemessage(
+                self.app.localization.e("torusing_miniapp_temp_socks")
+              );
+            } catch (e) {}
+          }
+
+          return !!ok;
+        });
+      },
+
+      decideMiniappNeedsTor: function (src) {
+        var apps = self.app.apps;
+        var appId =
+          application &&
+          (application.id || (application.manifest && application.manifest.id));
+        var hint;
+
+        if (!apps) {
+          return Promise.resolve(false);
+        }
+
+        hint = typeof apps.getTorHint === "function" ? apps.getTorHint(appId) : null;
+
+        if (hint && hint.fresh && hint.viaTor) {
+          return Promise.resolve(true);
+        }
+
+        if (typeof apps.probeUrlNeedsTor !== "function") {
+          return Promise.resolve(false);
+        }
+
+        return apps.probeUrlNeedsTor(src);
+      },
+
+      startMiniappLoadedWatch: function (src, p) {
+        clearMiniappLoadedTimer();
+
+        if (miniappSocksRetryDone) return;
+        if (
+          !window.cordova &&
+          !(typeof _Electron !== "undefined" && _Electron)
+        ) {
+          return;
+        }
+
+        miniappLoadedTimer = setTimeout(function () {
+          var appId;
+          var hint;
+
+          miniappLoadedTimer = null;
+
+          if (!el.c || !application) return;
+          if (el.c.find(".iframewrapper").hasClass("loaded")) return;
+
+          // Already on temp SOCKS (or Always) — one soft fail, no loop.
+          if (miniappSocksHeld || miniappSocksRetryDone) {
+            miniappSocksRetryDone = true;
+
+            try {
+              sitemessage(
+                self.app.localization.e("torusing_miniapp_load_failed")
+              );
+            } catch (e) {}
+            return;
+          }
+
+          miniappSocksRetryDone = true;
+
+          appId =
+            application.id ||
+            (application.manifest && application.manifest.id);
+          hint =
+            self.app.apps &&
+            typeof self.app.apps.getTorHint === "function"
+              ? self.app.apps.getTorHint(appId)
+              : null;
+
+          actions.decideMiniappNeedsTor(src).then(function (needsTor) {
+            if (!needsTor && !(hint && hint.fresh && hint.viaTor)) {
+              try {
+                sitemessage(
+                  self.app.localization.e("torusing_miniapp_load_failed")
+                );
+              } catch (e) {}
+              return;
+            }
+
+            actions
+              .acquireMiniappTorSocksOnce("loaded-timeout")
+              .then(function (ok) {
+                var frame;
+
+                if (!ok || !el.c) {
+                  try {
+                    sitemessage(
+                      self.app.localization.e("torusing_miniapp_load_failed")
+                    );
+                  } catch (e) {}
+                  return;
+                }
+
+                frame = el.c.find("iframe")[0];
+
+                if (frame) {
+                  frame.src = src;
+                }
+              });
+          });
+        }, LOADED_TIMEOUT_MS);
+      },
     };
 
     const iframePermissionMap = {
@@ -556,6 +711,7 @@ var application = (function () {
         if (!application || !appdata) return;
 
         if (p.application == appdata.id) {
+          clearMiniappLoadedTimer();
           el.c.find(".iframewrapper").addClass("loaded");
         }
 
@@ -1059,62 +1215,105 @@ var application = (function () {
 
         const iframeAllowAttr = buildIframeAllowAttr(grantedPermissions || []);
 
-        self.shell(
-          {
-            name: "frameremote",
-            el: el.c,
+        var mountFrame = function () {
+          self.shell(
+            {
+              name: "frameremote",
+              el: el.c,
 
-            data: {
-              application,
-              iframeAllowAttr,
-              isInDevMode: _scope === tscope,
-              tscope: isUserAuthor && tscope,
-              scope: appdata.scope,
-              src,
-              hasReviewsSupport: hasReviewsSupport,
+              data: {
+                application,
+                iframeAllowAttr,
+                isInDevMode: _scope === tscope,
+                tscope: isUserAuthor && tscope,
+                scope: appdata.scope,
+                src,
+                hasReviewsSupport: hasReviewsSupport,
+              },
             },
-          },
-          function (p) {
-            events.pageevents(p);
+            function (p) {
+              events.pageevents(p);
 
-            setTimeout(function () {
-              actions.showRatingPrompt();
-            }, 2000);
+              setTimeout(function () {
+                actions.showRatingPrompt();
+              }, 2000);
 
-            p.el.find(".back").on("click", function () {
-              if (self.app.electronview && history.length) {
-                history.back();
-              } else {
-                actions.gotohome();
-              }
-            });
+              p.el.find(".back").on("click", function () {
+                if (self.app.electronview && history.length) {
+                  history.back();
+                } else {
+                  actions.gotohome();
+                }
+              });
 
-            p.el.find(".reviewsBtn").on("click", function () {
-              actions.openreviews();
-            });
+              p.el.find(".reviewsBtn").on("click", function () {
+                actions.openreviews();
+              });
 
-            p.el.find(".forward").on("click", function () {
-              if (history.length) {
-                history.forward();
-              }
-            });
+              p.el.find(".forward").on("click", function () {
+                if (history.length) {
+                  history.forward();
+                }
+              });
 
-            p.el.find("#domain-switch")?.on("change", function () {
-              const isDevMode = this.checked;
-              renders.frameremote(isDevMode ? tscope : appdata.scope);
-            });
+              p.el.find("#domain-switch")?.on("change", function () {
+                const isDevMode = this.checked;
+                renders.frameremote(isDevMode ? tscope : appdata.scope);
+              });
 
-            p.el.find(".refresh").on("click", () => {
-              var electron = require("electron");
+              p.el.find(".refresh").on("click", () => {
+                var electron = require("electron");
 
-              if (electron) electron.ipcRenderer.send("electron-refresh");
-            });
+                if (electron) electron.ipcRenderer.send("electron-refresh");
+              });
 
-            actions.warnTorWebViewProxyIfNeeded();
+              actions.warnTorWebViewProxyIfNeeded();
+              actions.startMiniappLoadedWatch(src, p);
 
-            if (clbk) clbk();
+              if (clbk) clbk();
+            }
+          );
+        };
+
+        miniappSocksRetryDone = false;
+        clearMiniappLoadedTimer();
+
+        var maybePrepareTor = function () {
+          var apps = self.app.apps;
+
+          if (
+            !apps ||
+            typeof apps.getCurrentTorMode !== "function" ||
+            (!window.cordova &&
+              !(typeof _Electron !== "undefined" && _Electron))
+          ) {
+            mountFrame();
+            return;
           }
-        );
+
+          apps.getCurrentTorMode().then(function (mode) {
+            if (mode !== "auto") {
+              mountFrame();
+              return;
+            }
+
+            actions.decideMiniappNeedsTor(src).then(function (needsTor) {
+              if (!needsTor) {
+                mountFrame();
+                return;
+              }
+
+              actions
+                .acquireMiniappTorSocksOnce("before-init")
+                .then(function () {
+                  // Brief pause so Tor/SOCKS can settle before iframe navigation.
+                  setTimeout(mountFrame, 400);
+                });
+            });
+          });
+        };
+
+        maybePrepareTor();
       },
     };
 
@@ -1285,6 +1484,8 @@ var application = (function () {
       },
 
       destroy: function () {
+        actions.releaseMiniappTorSocksIfHeld();
+
         ed = {};
         el = {};
 

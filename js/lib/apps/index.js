@@ -59,12 +59,72 @@ var parseManifest = function (json) {
     return result
 }
 
+var TOR_HINT_TTL_MS = 2 * 60 * 60 * 1000
+var TOR_HINT_PREFIX = 'apps_torhint_'
+
+var torHintKey = function (appId) {
+    return TOR_HINT_PREFIX + String(appId || '')
+}
+
+var setTorHint = function (appId, viaTor) {
+    if (!appId || !viaTor) return
+
+    try {
+        localStorage[torHintKey(appId)] = JSON.stringify({
+            ts: Date.now(),
+            viaTor: true
+        })
+    } catch (e) {}
+}
+
+var clearTorHint = function (appId) {
+    if (!appId) return
+
+    try {
+        localStorage.removeItem(torHintKey(appId))
+    } catch (e) {}
+}
+
+var getTorHint = function (appId) {
+    var raw
+    var data
+    var ts
+
+    if (!appId) {
+        return { viaTor: false, fresh: false }
+    }
+
+    try {
+        raw = localStorage[torHintKey(appId)]
+        if (!raw) {
+            return { viaTor: false, fresh: false }
+        }
+
+        data = JSON.parse(raw)
+        ts = parseInt(data && data.ts, 10) || 0
+
+        if (!data || !data.viaTor || !ts || Date.now() - ts > TOR_HINT_TTL_MS) {
+            return { viaTor: false, fresh: false }
+        }
+
+        return { viaTor: true, fresh: true, ts: ts }
+    } catch (e) {
+        return { viaTor: false, fresh: false }
+    }
+}
+
+var noteTorHintFromFetch = function (application, res) {
+    if (!application || !application.id || !res || !res.viaTor) return
+    setTorHint(application.id, true)
+}
+
 var importFile = function (application, path) {
     return AssetTransport.fetch({
         url: application.path + '/' + path,
         method: 'GET',
         responseType: 'text'
     }).then(function (res) {
+        noteTorHintFromFetch(application, res)
         return res.data
     })
 }
@@ -75,6 +135,7 @@ var importFileAsBase64 = function (application, path) {
         method: 'GET',
         responseType: 'arraybuffer'
     }).then(function (res) {
+        noteTorHintFromFetch(application, res)
         var type = path === 'b_icon.png' ? 'image/png' : 'application/octet-stream'
         return getBase64(new Blob([res.data], { type: type }))
     })
@@ -1517,6 +1578,8 @@ var BastyonApps = function (app) {
             delete localdata[application.manifest.id]
             delete installed[application.manifest.id]
 
+            clearTorHint(application.manifest.id)
+
             savelocaldata()
 
             return Promise.resolve()
@@ -2915,6 +2978,236 @@ var BastyonApps = function (app) {
     self.install = install
     self.remove = remove
     self.removeAppFromLocalhost = removeAppFromLocalhost
+    self.getTorHint = getTorHint
+    self.setTorHint = setTorHint
+    self.clearTorHint = clearTorHint
+
+    var miniappTorSocksRefcount = 0
+    var miniappTorSocksActive = false
+
+    var getCurrentTorMode = function () {
+        return new Promise(function (resolve) {
+            try {
+                var torRunner = deep(window, 'cordova.plugins.torRunner')
+                var settings
+                var mode
+                var proxy
+
+                if (torRunner && typeof torRunner.getSettings === 'function') {
+                    settings = torRunner.getSettings() || {}
+                    mode = String(settings.torMode || '').toUpperCase()
+
+                    if (mode === 'ALWAYS') return resolve('always')
+                    if (mode === 'AUTO') return resolve('auto')
+                    return resolve('neveruse')
+                }
+
+                proxy = app.api && app.api.get && app.api.get.current && app.api.get.current()
+
+                if (!proxy || !proxy.get || typeof proxy.get.info !== 'function') {
+                    return resolve('neveruse')
+                }
+
+                proxy.get.info().then(function (proxyInfo) {
+                    resolve(
+                        (proxyInfo &&
+                            proxyInfo.info &&
+                            proxyInfo.info.tor &&
+                            proxyInfo.info.tor.enabled3) ||
+                            'neveruse'
+                    )
+                }).catch(function () {
+                    resolve('neveruse')
+                })
+            } catch (e) {
+                resolve('neveruse')
+            }
+        })
+    }
+
+    var probeUrlNeedsTor = function (url) {
+        return new Promise(function (resolve) {
+            try {
+                var torRunner = deep(window, 'cordova.plugins.torRunner')
+                var electron
+
+                if (torRunner && typeof torRunner.isUseWithTor === 'function') {
+                    torRunner.isUseWithTor(
+                        String(url || ''),
+                        function (data) {
+                            resolve(!!(data && data.redirect))
+                        },
+                        function () {
+                            resolve(false)
+                        }
+                    )
+                    return
+                }
+
+                if (typeof _Electron !== 'undefined' && _Electron) {
+                    electron = require('electron')
+
+                    if (
+                        electron &&
+                        electron.ipcRenderer &&
+                        typeof electron.ipcRenderer.invoke === 'function'
+                    ) {
+                        electron.ipcRenderer
+                            .invoke('AltTransportActive', String(url || ''))
+                            .then(function (result) {
+                                resolve(!!result)
+                            })
+                            .catch(function () {
+                                resolve(false)
+                            })
+                        return
+                    }
+                }
+
+                resolve(false)
+            } catch (e) {
+                resolve(false)
+            }
+        })
+    }
+
+    var setElectronSessionProxyTemporary = function (on) {
+        return getCurrentTorMode().then(function (mode) {
+            var electron
+            var proxy
+            var direct = true
+
+            if (typeof _Electron === 'undefined' || !_Electron) {
+                return
+            }
+
+            try {
+                electron = require('electron')
+            } catch (e) {
+                return
+            }
+
+            if (!electron || !electron.ipcRenderer) {
+                return
+            }
+
+            proxy = app.api && app.api.get && app.api.get.current && app.api.get.current()
+
+            if (proxy) {
+                direct = !!proxy.direct
+            }
+
+            electron.ipcRenderer.send('electron-toggle-proxy', {
+                torMode: mode,
+                direct: direct,
+                forceSessionProxy: !!on
+            })
+        })
+    }
+
+    var acquireMiniappTorSocks = function (reason) {
+        miniappTorSocksRefcount += 1
+
+        if (miniappTorSocksActive) {
+            return Promise.resolve(true)
+        }
+
+        return getCurrentTorMode().then(function (mode) {
+            var torRunner
+
+            if (mode === 'always') {
+                miniappTorSocksActive = true
+                return true
+            }
+
+            if (mode !== 'auto') {
+                miniappTorSocksRefcount = Math.max(0, miniappTorSocksRefcount - 1)
+                return false
+            }
+
+            torRunner = deep(window, 'cordova.plugins.torRunner')
+
+            if (
+                window.cordova &&
+                torRunner &&
+                typeof torRunner.activateWebViewProxy === 'function'
+            ) {
+                return new Promise(function (resolve) {
+                    torRunner.activateWebViewProxy(
+                        function () {
+                            miniappTorSocksActive = true
+                            resolve(true)
+                        },
+                        function () {
+                            miniappTorSocksRefcount = Math.max(
+                                0,
+                                miniappTorSocksRefcount - 1
+                            )
+                            resolve(false)
+                        }
+                    )
+                })
+            }
+
+            if (typeof _Electron !== 'undefined' && _Electron) {
+                return setElectronSessionProxyTemporary(true).then(function () {
+                    miniappTorSocksActive = true
+                    return true
+                })
+            }
+
+            miniappTorSocksRefcount = Math.max(0, miniappTorSocksRefcount - 1)
+            return false
+        })
+    }
+
+    var releaseMiniappTorSocks = function () {
+        if (miniappTorSocksRefcount > 0) {
+            miniappTorSocksRefcount -= 1
+        }
+
+        if (miniappTorSocksRefcount > 0 || !miniappTorSocksActive) {
+            return Promise.resolve()
+        }
+
+        return getCurrentTorMode().then(function (mode) {
+            var torRunner
+
+            miniappTorSocksActive = false
+
+            if (mode === 'always') {
+                return
+            }
+
+            torRunner = deep(window, 'cordova.plugins.torRunner')
+
+            if (
+                window.cordova &&
+                torRunner &&
+                typeof torRunner.clearWebViewProxy === 'function'
+            ) {
+                return new Promise(function (resolve) {
+                    torRunner.clearWebViewProxy(
+                        function () {
+                            resolve()
+                        },
+                        function () {
+                            resolve()
+                        }
+                    )
+                })
+            }
+
+            if (typeof _Electron !== 'undefined' && _Electron) {
+                return setElectronSessionProxyTemporary(false)
+            }
+        })
+    }
+
+    self.getCurrentTorMode = getCurrentTorMode
+    self.probeUrlNeedsTor = probeUrlNeedsTor
+    self.acquireMiniappTorSocks = acquireMiniappTorSocks
+    self.releaseMiniappTorSocks = releaseMiniappTorSocks
 
     return self
 }

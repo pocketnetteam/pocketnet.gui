@@ -163,11 +163,66 @@ var AssetTransport = (function () {
 		return raw
 	}
 
-	var buildResult = function (status, headers, data) {
-		return {
+	var buildResult = function (status, headers, data, extra) {
+		var result = {
 			status: status,
 			headers: headers || {},
 			data: data
+		}
+		var k
+
+		if (extra) {
+			for (k in extra) {
+				if (Object.prototype.hasOwnProperty.call(extra, k)) {
+					result[k] = extra[k]
+				}
+			}
+		}
+
+		return result
+	}
+
+	var isCordovaTorProxyUrl = function (requestUrl, originalUrl) {
+		var req = String(requestUrl || '')
+		var orig = String(originalUrl || '')
+		var transport = resolveTransportApi()
+		var base =
+			(transport && transport.CORDVA_TOR_HTTP_BASE) || 'http://localhost:8181/'
+
+		if (!req || req === orig) {
+			return false
+		}
+
+		return req.indexOf(base) === 0
+	}
+
+	/** Electron SW may Tor the same URL; probe AltTransportActive when available. */
+	var probeElectronAltTransport = function (url) {
+		try {
+			if (typeof _Electron === 'undefined' || !_Electron) {
+				return Promise.resolve(false)
+			}
+
+			var electron = require('electron')
+
+			if (
+				!electron ||
+				!electron.ipcRenderer ||
+				typeof electron.ipcRenderer.invoke !== 'function'
+			) {
+				return Promise.resolve(false)
+			}
+
+			return electron.ipcRenderer
+				.invoke('AltTransportActive', String(url || ''))
+				.then(function (result) {
+					return !!result
+				})
+				.catch(function () {
+					return false
+				})
+		} catch (e) {
+			return Promise.resolve(false)
 		}
 	}
 
@@ -222,6 +277,8 @@ var AssetTransport = (function () {
 		options.timeout = timeoutSec
 
 		return resolveCordovaRequestUrl(opts.url).then(function (requestUrl) {
+			var viaTor = isCordovaTorProxyUrl(requestUrl, opts.url)
+
 			return new Promise(function (resolve, reject) {
 				http.sendRequest(
 					requestUrl,
@@ -253,7 +310,8 @@ var AssetTransport = (function () {
 							buildResult(
 								status,
 								normalizeHeaders(response && response.headers),
-								data
+								data,
+								{ viaTor: viaTor }
 							)
 						)
 					},
@@ -346,8 +404,15 @@ var AssetTransport = (function () {
 		}
 
 		// Plain URL — never rewrite through local-node CORS relay.
-		return fetch(opts.url, fetchOpts)
-			.then(function (response) {
+		// Parallel Electron Tor probe (SW may route the same URL via Tor under auto).
+		return Promise.all([
+			fetch(opts.url, fetchOpts),
+			probeElectronAltTransport(opts.url)
+		])
+			.then(function (pair) {
+				var response = pair[0]
+				var viaTor = pair[1]
+
 				if (timer) clearTimeout(timer)
 
 				var status = response && response.status
@@ -357,7 +422,12 @@ var AssetTransport = (function () {
 				}
 
 				return readBrowserBody(response, responseType).then(function (data) {
-					return buildResult(status, normalizeHeaders(response && response.headers), data)
+					return buildResult(
+						status,
+						normalizeHeaders(response && response.headers),
+						data,
+						{ viaTor: !!viaTor }
+					)
 				})
 			})
 			.catch(function (err) {

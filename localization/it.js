@@ -1264,7 +1264,9 @@ _l.torusing_settings = "Impostazioni TOR"
 _l.torusing_stats = "Statistiche della query"
 _l.torusing_proxychangequestion = "Sei sicuro di voler cambiare il proxy?"
 _l.torusing_miniapp_webview_unsupported = "Tor non può coprire le pagine delle miniapp in questo WebView. Aggiorna Android System WebView o Chrome, poi riapri la miniapp."
-_l.torusing_miniapp_always_only = "Le pagine delle miniapp remote (script e immagini nell'app) usano Tor solo in modalità Always. Auto protegge ancora i download dell'host quando serve."
+_l.torusing_miniapp_always_only = "Le miniapp usano Tor di solito in modalità Always. In Auto Tor può attivarsi temporaneamente mentre una miniapp bloccata è aperta e spegnersi all'uscita."
+_l.torusing_miniapp_temp_socks = "Apertura della miniapp tramite Tor (temporanea)."
+_l.torusing_miniapp_load_failed = "Impossibile caricare la miniapp. Il sito potrebbe essere bloccato o non disponibile."
 
 /** ↓ Component UpdateNotifier ↓ */
 _l.updateNotifier_topHeading1 = 'Versione';

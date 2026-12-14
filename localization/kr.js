@@ -901,7 +901,9 @@ _l.torusing_settings = "TOR 설정"
 _l.torusing_stats = "쿼리 통계"
 _l.torusing_proxychangequestion = "정말 프록시를 변경하시겠습니까?"
 _l.torusing_miniapp_webview_unsupported = "이 WebView에서는 Tor가 인앱 미니앱 페이지를 보호할 수 없습니다. Android System WebView 또는 Chrome을 업데이트한 뒤 미니앱을 다시 여세요."
-_l.torusing_miniapp_always_only = "원격 미니앱 페이지(앱 안의 스크립트·이미지)는 Always 모드에서만 Tor를 사용합니다. Auto는 필요할 때 호스트 다운로드를 계속 보호합니다."
+_l.torusing_miniapp_always_only = "미니앱은 보통 Always에서 Tor를 사용합니다. Auto에서는 차단된 미니앱이 열려 있는 동안 Tor가 일시적으로 켜졌다가 나가면 꺼질 수 있습니다."
+_l.torusing_miniapp_temp_socks = "미니앱을 Tor로 여는 중(임시)."
+_l.torusing_miniapp_load_failed = "미니앱을 불러올 수 없습니다. 사이트가 차단되었거나 사용할 수 없을 수 있습니다."
 
 /** ↓ Component UpdateNotifier ↓ */
 _l.updateNotifier_topHeading1 = '업데이트';

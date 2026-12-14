@@ -1,62 +1,55 @@
-// Adds isWebViewProxySupported to cordova-plugin-tor-runner until upstream
-// (Gedsh/cordova-plugin-tor-runner) ships IS_WEBVIEW_PROXY_SUPPORTED and the pin
-// in tpls/package.cordova.json.tpl can be bumped. Idempotent; never fails the build.
+// Patches cordova-plugin-tor-runner until upstream ships:
+// - isWebViewProxySupported (IS_WEBVIEW_PROXY_SUPPORTED)
+// - activateWebViewProxy / clearWebViewProxy (temp SOCKS for Tor AUTO)
+// Idempotent; never fails the build.
 
 var fs = require('fs');
 var path = require('path');
 
-var MARKER = 'IS_WEBVIEW_PROXY_SUPPORTED';
+var pluginJava = function () {
+	var parts = Array.prototype.slice.call(arguments);
+	return path.join.apply(
+		path,
+		['torplugin', 'app', 'src', 'main', 'java', 'pan', 'alexander', 'cordova', 'torrunner'].concat(
+			parts
+		)
+	);
+};
 
 var patches = [
 	{
-		rel: path.join(
-			'torplugin',
-			'app',
-			'src',
-			'main',
-			'java',
-			'pan',
-			'alexander',
-			'cordova',
-			'torrunner',
-			'plugin',
-			'PluginAction.kt'
-		),
-		from: '\tCHECK_ADDRESS\n}',
-		to: '\tCHECK_ADDRESS,\n\tIS_WEBVIEW_PROXY_SUPPORTED\n}'
-	},
-	{
-		rel: path.join(
-			'torplugin',
-			'app',
-			'src',
-			'main',
-			'java',
-			'pan',
-			'alexander',
-			'cordova',
-			'torrunner',
-			'plugin',
-			'PluginAction.kt'
-		),
+		rel: pluginJava('plugin', 'PluginAction.kt'),
+		marker: 'IS_WEBVIEW_PROXY_SUPPORTED',
 		from: '    CHECK_ADDRESS\n}',
 		to: '    CHECK_ADDRESS,\n    IS_WEBVIEW_PROXY_SUPPORTED\n}'
 	},
 	{
-		rel: path.join(
-			'torplugin',
-			'app',
-			'src',
-			'main',
-			'java',
-			'pan',
-			'alexander',
-			'cordova',
-			'torrunner',
-			'domain',
-			'configuration',
-			'WebViewProxyManager.kt'
-		),
+		rel: pluginJava('plugin', 'PluginAction.kt'),
+		marker: 'IS_WEBVIEW_PROXY_SUPPORTED',
+		from: '\tCHECK_ADDRESS\n}',
+		to: '\tCHECK_ADDRESS,\n\tIS_WEBVIEW_PROXY_SUPPORTED\n}'
+	},
+	{
+		rel: pluginJava('plugin', 'PluginAction.kt'),
+		marker: 'ACTIVATE_WEBVIEW_PROXY',
+		from: '    IS_WEBVIEW_PROXY_SUPPORTED\n}',
+		to:
+			'    IS_WEBVIEW_PROXY_SUPPORTED,\n' +
+			'    ACTIVATE_WEBVIEW_PROXY,\n' +
+			'    CLEAR_WEBVIEW_PROXY\n}'
+	},
+	{
+		rel: pluginJava('plugin', 'PluginAction.kt'),
+		marker: 'ACTIVATE_WEBVIEW_PROXY',
+		from: '\tIS_WEBVIEW_PROXY_SUPPORTED\n}',
+		to:
+			'\tIS_WEBVIEW_PROXY_SUPPORTED,\n' +
+			'\tACTIVATE_WEBVIEW_PROXY,\n' +
+			'\tCLEAR_WEBVIEW_PROXY\n}'
+	},
+	{
+		rel: pluginJava('domain', 'configuration', 'WebViewProxyManager.kt'),
+		marker: 'fun isProxyOverrideSupported()',
 		from: 'interface WebViewProxyManager {\n    fun activateProxy()\n    fun clearProxy()\n}',
 		to:
 			'interface WebViewProxyManager {\n' +
@@ -66,20 +59,8 @@ var patches = [
 			'}'
 	},
 	{
-		rel: path.join(
-			'torplugin',
-			'app',
-			'src',
-			'main',
-			'java',
-			'pan',
-			'alexander',
-			'cordova',
-			'torrunner',
-			'data',
-			'configuration',
-			'WebViewProxyManagerImpl.kt'
-		),
+		rel: pluginJava('data', 'configuration', 'WebViewProxyManagerImpl.kt'),
+		marker: 'override fun isProxyOverrideSupported()',
 		from:
 			'    override fun clearProxy() {\n' +
 			'        if (webViewProxy.isProxyOverrideSupported()) {\n' +
@@ -99,19 +80,8 @@ var patches = [
 			'}'
 	},
 	{
-		rel: path.join(
-			'torplugin',
-			'app',
-			'src',
-			'main',
-			'java',
-			'pan',
-			'alexander',
-			'cordova',
-			'torrunner',
-			'plugin',
-			'Plugin.kt'
-		),
+		rel: pluginJava('plugin', 'Plugin.kt'),
+		marker: 'IS_WEBVIEW_PROXY_SUPPORTED.name',
 		from:
 			'                PluginAction.CHECK_ADDRESS.name -> torPluginManager.checkAddress(\n' +
 			'                    cordova,\n' +
@@ -135,19 +105,36 @@ var patches = [
 			'                else -> {'
 	},
 	{
-		rel: path.join(
-			'torplugin',
-			'app',
-			'src',
-			'main',
-			'java',
-			'pan',
-			'alexander',
-			'cordova',
-			'torrunner',
-			'plugin',
-			'TorPluginManager.kt'
-		),
+		rel: pluginJava('plugin', 'Plugin.kt'),
+		marker: 'ACTIVATE_WEBVIEW_PROXY.name',
+		from:
+			'                PluginAction.IS_WEBVIEW_PROXY_SUPPORTED.name -> torPluginManager.isWebViewProxySupported(\n' +
+			'                    cordova,\n' +
+			'                    callbackContext\n' +
+			'                )\n' +
+			'\n' +
+			'                else -> {',
+		to:
+			'                PluginAction.IS_WEBVIEW_PROXY_SUPPORTED.name -> torPluginManager.isWebViewProxySupported(\n' +
+			'                    cordova,\n' +
+			'                    callbackContext\n' +
+			'                )\n' +
+			'\n' +
+			'                PluginAction.ACTIVATE_WEBVIEW_PROXY.name -> torPluginManager.activateWebViewProxy(\n' +
+			'                    cordova,\n' +
+			'                    callbackContext\n' +
+			'                )\n' +
+			'\n' +
+			'                PluginAction.CLEAR_WEBVIEW_PROXY.name -> torPluginManager.clearWebViewProxy(\n' +
+			'                    cordova,\n' +
+			'                    callbackContext\n' +
+			'                )\n' +
+			'\n' +
+			'                else -> {'
+	},
+	{
+		rel: pluginJava('plugin', 'TorPluginManager.kt'),
+		marker: 'fun isWebViewProxySupported(',
 		from:
 			'    fun checkAddress(\n' +
 			'        cordova: CordovaInterface?,\n' +
@@ -170,7 +157,70 @@ var patches = [
 			'    ) = runOnBackgroundThread(cordova, callbackContext) {'
 	},
 	{
+		rel: pluginJava('plugin', 'TorPluginManager.kt'),
+		marker: 'Temporary WebView SOCKS for Tor AUTO',
+		from:
+			'    fun isWebViewProxySupported(\n' +
+			'        cordova: CordovaInterface?,\n' +
+			'        callbackContext: CallbackContext?\n' +
+			'    ) = runOnBackgroundThread(cordova, callbackContext) {\n' +
+			'        val supported = webViewProxyManager.isProxyOverrideSupported()\n' +
+			'        callbackContext?.success(if (supported) 1 else 0)\n' +
+			'    }\n' +
+			'\n' +
+			'    fun checkAddress(',
+		to:
+			'    fun isWebViewProxySupported(\n' +
+			'        cordova: CordovaInterface?,\n' +
+			'        callbackContext: CallbackContext?\n' +
+			'    ) = runOnBackgroundThread(cordova, callbackContext) {\n' +
+			'        val supported = webViewProxyManager.isProxyOverrideSupported()\n' +
+			'        callbackContext?.success(if (supported) 1 else 0)\n' +
+			'    }\n' +
+			'\n' +
+			'    /**\n' +
+			'     * Temporary WebView SOCKS for Tor AUTO (miniapp). Starts Tor if needed;\n' +
+			'     * does not change torMode. No-ops with error when PROXY_OVERRIDE unsupported.\n' +
+			'     */\n' +
+			'    fun activateWebViewProxy(\n' +
+			'        cordova: CordovaInterface?,\n' +
+			'        callbackContext: CallbackContext?\n' +
+			'    ) = runOnBackgroundThread(cordova, callbackContext) {\n' +
+			'        if (!webViewProxyManager.isProxyOverrideSupported()) {\n' +
+			'            callbackContext?.error("WebViewProxy is not supported")\n' +
+			'            return@runOnBackgroundThread\n' +
+			'        }\n' +
+			'\n' +
+			'        if (coreStatus.torState == CoreState.STOPPED) {\n' +
+			'            logi("Start Tor for temporary WebView proxy")\n' +
+			'            startTor()\n' +
+			'        }\n' +
+			'\n' +
+			'        enableWebViewProxy()\n' +
+			'        callbackContext?.success()\n' +
+			'    }\n' +
+			'\n' +
+			'    /**\n' +
+			'     * Clear temporary WebView SOCKS. Skips when mode is ALWAYS (session SOCKS must stay on).\n' +
+			'     */\n' +
+			'    fun clearWebViewProxy(\n' +
+			'        cordova: CordovaInterface?,\n' +
+			'        callbackContext: CallbackContext?\n' +
+			'    ) = runOnBackgroundThread(cordova, callbackContext) {\n' +
+			'        if (preferences.getTorMode() == TorMode.ALWAYS) {\n' +
+			'            callbackContext?.success()\n' +
+			'            return@runOnBackgroundThread\n' +
+			'        }\n' +
+			'\n' +
+			'        disableWebViewProxy()\n' +
+			'        callbackContext?.success()\n' +
+			'    }\n' +
+			'\n' +
+			'    fun checkAddress('
+	},
+	{
 		rel: path.join('www', 'tor-runner.js'),
+		marker: 'exports.isWebViewProxySupported',
 		from:
 			"        error(\"Please specify the Tor mode \" + settings.torMode);\n" +
 			'    }\n' +
@@ -211,6 +261,53 @@ var patches = [
 			"        'IS_WEBVIEW_PROXY_SUPPORTED',\n" +
 			'        []\n' +
 			'    );\n' +
+			'};\n' +
+			'\n' +
+			'exports.getSettings = function()'
+	},
+	{
+		rel: path.join('www', 'tor-runner.js'),
+		marker: 'exports.activateWebViewProxy',
+		from:
+			"        'IS_WEBVIEW_PROXY_SUPPORTED',\n" +
+			'        []\n' +
+			'    );\n' +
+			'};\n' +
+			'\n' +
+			'exports.getSettings = function()',
+		to:
+			"        'IS_WEBVIEW_PROXY_SUPPORTED',\n" +
+			'        []\n' +
+			'    );\n' +
+			'};\n' +
+			'\n' +
+			'/**\n' +
+			' * Temporary WebView SOCKS without changing torMode (Tor AUTO miniapp).\n' +
+			' * Starts Tor if needed. error if PROXY_OVERRIDE unsupported / native failure.\n' +
+			' */\n' +
+			'exports.activateWebViewProxy = function(success, error) {\n' +
+			'    if (!this._isAndroid) {\n' +
+			"        if (typeof error === 'function') {\n" +
+			"            error('notandroid');\n" +
+			'        }\n' +
+			'        return;\n' +
+			'    }\n' +
+			'\n' +
+			"    exec(success, error, 'TorRunner', 'ACTIVATE_WEBVIEW_PROXY', []);\n" +
+			'};\n' +
+			'\n' +
+			'/**\n' +
+			' * Clear temporary WebView SOCKS. No-op when torMode is ALWAYS.\n' +
+			' */\n' +
+			'exports.clearWebViewProxy = function(success, error) {\n' +
+			'    if (!this._isAndroid) {\n' +
+			"        if (typeof success === 'function') {\n" +
+			'            success();\n' +
+			'        }\n' +
+			'        return;\n' +
+			'    }\n' +
+			'\n' +
+			"    exec(success, error, 'TorRunner', 'CLEAR_WEBVIEW_PROXY', []);\n" +
 			'};\n' +
 			'\n' +
 			'exports.getSettings = function()'
@@ -300,16 +397,16 @@ var platformRelPaths = [
 	)
 ];
 
-function applyOne(filePath, from, to) {
+function applyOne(filePath, patch) {
 	if (!fs.existsSync(filePath)) return false;
 
 	var content = fs.readFileSync(filePath, 'utf8');
 
-	if (content.indexOf(MARKER) !== -1) return false;
+	if (patch.marker && content.indexOf(patch.marker) !== -1) return false;
 
-	if (content.indexOf(from) === -1) return false;
+	if (content.indexOf(patch.from) === -1) return false;
 
-	fs.writeFileSync(filePath, content.split(from).join(to));
+	fs.writeFileSync(filePath, content.split(patch.from).join(patch.to));
 	return true;
 }
 
@@ -319,7 +416,7 @@ function patchTree(root) {
 	patches.forEach(function (patch) {
 		var filePath = path.join(root, patch.rel);
 
-		if (applyOne(filePath, patch.from, patch.to)) {
+		if (applyOne(filePath, patch)) {
 			changed += 1;
 			console.log('androidTorRunnerWebViewProxyApi: patched ' + filePath);
 		}
@@ -329,36 +426,16 @@ function patchTree(root) {
 }
 
 function patchPlatformAndroid(androidRoot) {
-	var map = {
-		'PluginAction.kt': patches.filter(function (p) {
-			return /PluginAction\.kt$/.test(p.rel);
-		}),
-		'WebViewProxyManager.kt': patches.filter(function (p) {
-			return /WebViewProxyManager\.kt$/.test(p.rel) && p.rel.indexOf('Impl') === -1;
-		}),
-		'WebViewProxyManagerImpl.kt': patches.filter(function (p) {
-			return /WebViewProxyManagerImpl\.kt$/.test(p.rel);
-		}),
-		'Plugin.kt': patches.filter(function (p) {
-			return /Plugin\.kt$/.test(p.rel);
-		}),
-		'TorPluginManager.kt': patches.filter(function (p) {
-			return /TorPluginManager\.kt$/.test(p.rel);
-		}),
-		'tor-runner.js': patches.filter(function (p) {
-			return /tor-runner\.js$/.test(p.rel);
-		})
-	};
-
 	var changed = 0;
 
 	platformRelPaths.forEach(function (rel) {
 		var filePath = path.join(androidRoot, rel);
 		var base = path.basename(rel);
-		var list = map[base] || [];
 
-		list.forEach(function (patch) {
-			if (applyOne(filePath, patch.from, patch.to)) {
+		patches.forEach(function (patch) {
+			if (path.basename(patch.rel) !== base) return;
+
+			if (applyOne(filePath, patch)) {
 				changed += 1;
 				console.log('androidTorRunnerWebViewProxyApi: patched ' + filePath);
 			}

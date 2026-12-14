@@ -1072,7 +1072,9 @@ _l.torusing_settings = "TOR设置"
 _l.torusing_stats = "查询统计"
 _l.torusing_proxychangequestion = "你确定你要改变代理服务器吗？"
 _l.torusing_miniapp_webview_unsupported = "此 WebView 无法通过 Tor 覆盖应用内小程序页面。请更新 Android System WebView 或 Chrome，然后重新打开小程序。"
-_l.torusing_miniapp_always_only = "远程小程序页面（应用内的脚本和图片）仅在 Always 模式下走 Tor。Auto 仍会在需要时保护主机下载。"
+_l.torusing_miniapp_always_only = "小程序通常在 Always 模式下走 Tor。在 Auto 下，打开被屏蔽的小程序时可能临时启用 Tor，离开后关闭。"
+_l.torusing_miniapp_temp_socks = "正在通过 Tor 打开小程序（临时）。"
+_l.torusing_miniapp_load_failed = "无法加载小程序。网站可能被屏蔽或不可用。"
 
 /** ↓ Component UpdateNotifier ↓ */
 _l.updateNotifier_topHeading1 = '更新';
