@@ -95,6 +95,9 @@ Latest release of desktop and other app types can be downloaded via the links be
 
 [**Latest release notes**](https://github.com/pocketnetteam/pocketnet.gui/releases/latest)
 
+# Build from source
+To build and run the desktop application from this repository, see [BUILDING.md](BUILDING.md).
+
 # Contacts
 If you need assistance, if you want to report a bug or if you are a content creator or influencer and are interested in posting your content on Bastyon to earn money, please contact us via email:
 - support@pocketnet.app
