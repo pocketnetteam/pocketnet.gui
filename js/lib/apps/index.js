@@ -60,12 +60,23 @@ var parseManifest = function (json) {
 }
 
 var importFile = function (application, path) {
-    return simpleRequest(application.path + '/' + path, path)
+    return AssetTransport.fetch({
+        url: application.path + '/' + path,
+        method: 'GET',
+        responseType: 'text'
+    }).then(function (res) {
+        return res.data
+    })
 }
 
 var importFileAsBase64 = function (application, path) {
-    return fetchLocalAppCopy(application.path + '/' + path, path).then(d => {
-        return getBase64(d.data)
+    return AssetTransport.fetch({
+        url: application.path + '/' + path,
+        method: 'GET',
+        responseType: 'arraybuffer'
+    }).then(function (res) {
+        var type = path === 'b_icon.png' ? 'image/png' : 'application/octet-stream'
+        return getBase64(new Blob([res.data], { type: type }))
     })
 }
 
@@ -444,28 +455,19 @@ var BastyonApps = function (app) {
             }) {
 
                 var url = data.url
-
                 var signature = app.user.signature(application.manifest.id)
+                var payload = (data.data && _.isObject(data.data)) ? data.data : {}
 
-                if (!data.data || !_.isObject(data.data)) data.data = {}
+                payload.signature = signature
 
-                data.data.signature = signature
-
-                if (data.data) data.data = JSON.stringify(data.data)
-
-                delete data.url
-
-                return fetch(url, {
-
-                    ...data
-
-                }).then(r => {
-
-                    return Promise.resolve(r.json())
-
-                }).catch(e => {
-
-                    return Promise.reject(e)
+                return AssetTransport.fetch({
+                    url: url,
+                    method: data.method || 'GET',
+                    headers: data.headers || {},
+                    body: JSON.stringify(payload),
+                    responseType: 'json'
+                }).then(function (res) {
+                    return res.data
                 })
 
             },
@@ -2196,36 +2198,39 @@ var BastyonApps = function (app) {
 
     var swListener = function (event) {
         if (event.data && event.data.type === 'FETCH_REQUEST') {
-            const { requestId, request } = event.data;
-            
-            fetch(request.url, {
+            var requestId = event.data.requestId
+            var request = event.data.request
+
+            AssetTransport.fetch({
+                url: request.url,
                 method: request.method,
                 headers: request.headers,
-                body: request.body ? new Uint8Array(request.body) : undefined
-            })
-            .then(async response => {
-                const body = await response.arrayBuffer();
-                
+                body: request.body ? new Uint8Array(request.body).buffer : undefined,
+                responseType: 'arraybuffer'
+            }).then(function (res) {
+                var bytes = res.data instanceof ArrayBuffer
+                    ? new Uint8Array(res.data)
+                    : new Uint8Array(res.data || [])
+
                 event.source.postMessage({
                     type: 'FETCH_RESPONSE',
                     requestId: requestId,
                     success: true,
                     data: {
-                        status: response.status,
-                        statusText: response.statusText,
-                        headers: Object.fromEntries(response.headers.entries()),
-                        body: Array.from(new Uint8Array(body))
+                        status: res.status,
+                        statusText: '',
+                        headers: res.headers || {},
+                        body: Array.from(bytes)
                     }
-                }, '*');
-            })
-            .catch(error => {
+                }, '*')
+            }).catch(function (error) {
                 event.source.postMessage({
                     type: 'FETCH_RESPONSE',
                     requestId: requestId,
                     success: false,
-                    error: error.message
-                }, '*');
-            });
+                    error: (error && error.message) ? String(error.message) : 'network'
+                }, '*')
+            })
         }
     };
     
