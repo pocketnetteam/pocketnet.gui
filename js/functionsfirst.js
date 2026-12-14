@@ -1056,7 +1056,7 @@ thislink = function (_url = '') {
 
     var host = ((window.testpocketnet ? (window.project_config || {}).turl : (window.project_config || {}).url))
 
-    if (_url.indexOf("/embedvideo.php") > -1 || _url.indexOf("/docs") > -1 || _url.indexOf("/blockexplorer") > -1) {
+    if (_url.indexOf("/embedvideo.php") > -1 || _url.indexOf("/embedvideo.html") > -1 || _url.indexOf("/docs") > -1 || _url.indexOf("/blockexplorer") > -1) {
         return false;
     }
 
