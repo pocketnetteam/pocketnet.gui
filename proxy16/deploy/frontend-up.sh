@@ -3,7 +3,7 @@
 #
 # Usage (on the VPS):
 #   /opt/proxy/frontend-up.sh
-#   /opt/proxy/frontend-up.sh 7.pocketnet.app
+#   /opt/proxy/frontend-up.sh 4.pocketnet.app
 #
 # Defaults:
 #   DOMAIN       = $1, or $DOMAIN, or CN from /opt/proxy/cert/cert.pem

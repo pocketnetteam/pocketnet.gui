@@ -232,6 +232,15 @@ var Peertube = function (settings) {
 						fr.aspectRatio = Number(fr.aspectRatio)
 					}
 
+					if (ontime == null) {
+						var fromHost = (r && r.data && r.data.from) || parsed.host;
+						var archivedInstance = self.instanses[fromHost] && self.instanses[fromHost].instance;
+
+						if (archivedInstance && (archivedInstance.archived || archivedInstance.archiveDouble)) {
+							ontime = 3600;
+						}
+					}
+
 					cache.set(cachekey, cacheparameters, r, null, ontime, cachehash);
 
 					return Promise.resolve(r);

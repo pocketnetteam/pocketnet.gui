@@ -37,7 +37,7 @@ Manual on host (one command after scripts are in `/opt/proxy`):
 ```bash
 /opt/proxy/frontend-up.sh
 # or explicit domain:
-/opt/proxy/frontend-up.sh 7.pocketnet.app
+/opt/proxy/frontend-up.sh 4.pocketnet.app
 ```
 
 Defaults: DOMAIN from LE cert CN; tarball from GitHub Release `frontend-mirror` (`bastyon-frontend.tar.gz`); on download failure uses cache `/opt/proxy/bastyon-frontend.tar.gz`.

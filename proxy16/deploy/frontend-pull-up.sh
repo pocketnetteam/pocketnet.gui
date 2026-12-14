@@ -37,7 +37,7 @@ fi
 
 if [[ -z "${DOMAIN:-}" ]]; then
   echo "DOMAIN required (pass as arg, set DOMAIN=, or install cert with CN)" >&2
-  echo "  example: /opt/proxy/frontend-up.sh 7.pocketnet.app" >&2
+  echo "  example: /opt/proxy/frontend-up.sh 4.pocketnet.app" >&2
   exit 1
 fi
 
