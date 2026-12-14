@@ -3,6 +3,9 @@ var application = (function () {
 
   var essenses = {};
 
+  // Once per JS session: Tor Always + Cordova without WebView PROXY_OVERRIDE
+  var torWebViewProxyWarned = false;
+
   var Essense = function (p) {
     var primary = deep(p, "history");
 
@@ -474,6 +477,49 @@ var application = (function () {
             ).toString();
           },
         });
+      },
+
+      warnTorWebViewProxyIfNeeded: function () {
+        if (torWebViewProxyWarned) return;
+        if (!window.cordova) return;
+
+        var torRunner = deep(window, "cordova.plugins.torRunner");
+
+        if (
+          !torRunner ||
+          typeof torRunner.isWebViewProxySupported !== "function"
+        ) {
+          return;
+        }
+
+        var settings = torRunner.getSettings
+          ? torRunner.getSettings() || {}
+          : {};
+        var mode = settings.torMode;
+        var always =
+          mode === "ALWAYS" ||
+          (torRunner.TorMode && mode === torRunner.TorMode.ALWAYS);
+
+        if (!always) return;
+
+        torRunner.isWebViewProxySupported(
+          function (supported) {
+            if (supported || torWebViewProxyWarned) return;
+
+            torWebViewProxyWarned = true;
+
+            new dialog({
+              html: self.app.localization.e(
+                "torusing_miniapp_webview_unsupported"
+              ),
+              btn1text: self.app.localization.e("ok"),
+              class: "torWebViewProxyDialog",
+            });
+          },
+          function () {
+            // Capability probe failed — do not warn (avoid false positives).
+          }
+        );
       },
     };
 
@@ -1063,6 +1109,8 @@ var application = (function () {
 
               if (electron) electron.ipcRenderer.send("electron-refresh");
             });
+
+            actions.warnTorWebViewProxyIfNeeded();
 
             if (clbk) clbk();
           }

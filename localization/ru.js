@@ -2491,6 +2491,8 @@ _l.torusing_stat_totalTorBytes = "Всего, вызовы TOR"
 _l.torusing_settings = "Настройки TOR"
 _l.torusing_stats = "Статистика запросов"
 _l.torusing_proxychangequestion = "Вы уверены, что хотите изменить прокси?"
+_l.torusing_miniapp_webview_unsupported = "На этом WebView Tor не может закрыть страницы мини-приложений внутри приложения. Обновите Android System WebView или Chrome и откройте мини-приложение снова."
+_l.torusing_miniapp_always_only = "Страницы удалённых мини-приложений (скрипты и изображения внутри приложения) идут через Tor только в режиме Always. Auto по-прежнему защищает загрузки с хоста при необходимости."
 
 _l.listeners = "Прослушали";
 

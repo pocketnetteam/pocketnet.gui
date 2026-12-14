@@ -252,6 +252,7 @@
         <!--<edit-config file="AndroidManifest.xml" target="/manifest" mode="merge">
             <manifest xmlns:tools="http://schemas.android.com/tools" />
         </edit-config>-->
+        <hook type="after_prepare" src="hooks/androidTorRunnerWebViewProxyApi.js" />
         <preference name="GradlePluginKotlinEnabled" value="true" />
         <preference name="GradlePluginKotlinVersion" value="2.1.0" />
 

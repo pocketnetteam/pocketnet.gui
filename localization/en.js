@@ -2695,6 +2695,8 @@ _l.torusing_stat_totalTorBytes = "Total, TOR"
 _l.torusing_settings = "TOR settings"
 _l.torusing_stats = "Networking statistics"
 _l.torusing_proxychangequestion = "Are you sure you want to change proxy?"
+_l.torusing_miniapp_webview_unsupported = "Tor cannot cover in-app miniapp pages on this WebView. Update Android System WebView or Chrome, then reopen the miniapp."
+_l.torusing_miniapp_always_only = "Remote miniapp pages (scripts and images inside the app) use Tor only in Always mode. Auto still protects host downloads when needed."
 
 _l.listeners = "Listeners";
 

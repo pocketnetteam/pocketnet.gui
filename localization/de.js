@@ -900,6 +900,8 @@ _l.torusing_stat_totalTorBytes = "Gesamt, TOR anrufe"
 _l.torusing_settings = "TOR einstellungen"
 _l.torusing_stats = "Statistik abfragen"
 _l.torusing_proxychangequestion = "Sind Sie sicher, dass Sie den proxy ändern wollen?"
+_l.torusing_miniapp_webview_unsupported = "Tor kann Miniapp-Seiten in dieser WebView nicht abdecken. Bitte Android System WebView oder Chrome aktualisieren und die Miniapp erneut öffnen."
+_l.torusing_miniapp_always_only = "Remote-Miniapp-Seiten (Skripte und Bilder in der App) nutzen Tor nur im Modus Always. Auto schützt weiterhin Host-Downloads bei Bedarf."
 
 /** ↓ Component UpdateNotifier ↓ */
 _l.updateNotifier_topHeading1 = 'Aktualisieren';

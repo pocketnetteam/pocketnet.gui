@@ -2739,6 +2739,8 @@ _l.torusing_stat_totalTorBytes = "Укупно, TOR"
 _l.torusing_settings = "TOR подешавања"
 _l.torusing_stats = "Статистика мреже"
 _l.torusing_proxychangequestion = "Да ли сте сигурни да желите да промените прокси?"
+_l.torusing_miniapp_webview_unsupported = "Tor не може да покрије странице миниапликација у овом WebView-у. Ажурирајте Android System WebView или Chrome, па поново отворите миниапликацију."
+_l.torusing_miniapp_always_only = "Странице удаљених миниапликација (скрипте и слике у апликацији) користе Tor само у режиму Always. Auto и даље штити преузимања са хоста када је потребно."
 
 _l.listeners = "Слушаоци";
 _l.enterTheAmount = "Унесите износ у PKOIN да бисте видели домет вашег огласа и покренули оглас";
