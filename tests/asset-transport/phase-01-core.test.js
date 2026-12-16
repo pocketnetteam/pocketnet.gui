@@ -225,6 +225,58 @@ test('cordova timeout status -8 rejects code 20', async () => {
 	)
 })
 
+for (const mode of ['ALWAYS', 'AUTO']) {
+	test(`Cordova waits for Tor before sending a ${mode} request that needs it`, async (t) => {
+		const target = 'https://apps.example/b_manifest.json'
+		const settings = {}
+		const requests = []
+		let probed = false
+		const document = new EventTarget()
+		const originalDocument = global.document
+		global.document = document
+		t.after(() => {
+			if (originalDocument === undefined) delete global.document
+			else global.document = originalDocument
+		})
+		global.window = {
+			cordova: {
+				plugins: {
+					torRunner: {
+						supportsReadinessEvents: true,
+						getSettings: () => settings,
+						isUseWithTor(url, success) {
+							probed = true
+							assert.equal(url, target)
+							success(mode === 'AUTO' ? { redirect: false, pending: true } : { redirect: true })
+						}
+					}
+				},
+				plugin: {
+					http: {
+						sendRequest(url, options, success) {
+							requests.push(url)
+							success({ status: 200, data: 'manifest' })
+						}
+					}
+				}
+			}
+		}
+
+		const result = AssetTransport.fetch({ url: target })
+		assert.equal(probed, false)
+		Object.assign(settings, { torMode: mode, torState: 'STARTING' })
+		document.dispatchEvent(new Event('torRunnerSettingsChanged'))
+		await new Promise(setImmediate)
+		assert.equal(probed, true)
+		assert.deepEqual(requests, [])
+
+		settings.torState = 'RUNNING'
+		document.dispatchEvent(new Event('torRunnerSettingsChanged'))
+		assert.equal((await result).viaTor, true)
+		assert.deepEqual(requests, [Transport.buildCordovaTorProxyUrl(target)])
+	})
+}
+
 test('browser non-2xx rejects httperror', async () => {
 	global.window = {}
 	global.fetch = async function () {

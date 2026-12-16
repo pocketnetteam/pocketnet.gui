@@ -3031,6 +3031,13 @@ var BastyonApps = function (app) {
                 var torRunner = deep(window, 'cordova.plugins.torRunner')
                 var electron
 
+                if (torRunner && torRunner.supportsReadinessEvents) {
+                    AssetTransport.probeCordovaTor(url).then(resolve, function () {
+                        resolve(false)
+                    })
+                    return
+                }
+
                 if (torRunner && typeof torRunner.isUseWithTor === 'function') {
                     torRunner.isUseWithTor(
                         String(url || ''),
@@ -3105,22 +3112,22 @@ var BastyonApps = function (app) {
         })
     }
 
-    var acquireMiniappTorSocks = function (reason) {
+    var acquireMiniappTorSocks = function (reason, signal) {
         miniappTorSocksRefcount += 1
 
-        if (miniappTorSocksActive) {
+        if (miniappTorSocksActive && !window.cordova) {
             return Promise.resolve(true)
         }
 
         return getCurrentTorMode().then(function (mode) {
             var torRunner
 
-            if (mode === 'always') {
+            if (mode === 'always' && !window.cordova) {
                 miniappTorSocksActive = true
                 return true
             }
 
-            if (mode !== 'auto') {
+            if (mode !== 'auto' && mode !== 'always') {
                 miniappTorSocksRefcount = Math.max(0, miniappTorSocksRefcount - 1)
                 return false
             }
@@ -3136,7 +3143,12 @@ var BastyonApps = function (app) {
                     torRunner.activateWebViewProxy(
                         function () {
                             miniappTorSocksActive = true
-                            resolve(true)
+                            AssetTransport.waitForCordovaTor(null, signal).catch(function () {
+                                return false
+                            }).then(function (ready) {
+                                if (ready) return resolve(true)
+                                releaseMiniappTorSocks().then(function () { resolve(false) })
+                            })
                         },
                         function () {
                             miniappTorSocksRefcount = Math.max(

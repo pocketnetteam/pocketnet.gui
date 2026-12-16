@@ -27,7 +27,10 @@ var application = (function () {
       pendingRating = null,
       miniappLoadedTimer = null,
       miniappSocksRetryDone = false,
-      miniappSocksHeld = false;
+      miniappSocksHeld = false,
+      miniappSocksPending = null,
+      miniappSocksAbort = null,
+      miniappFrameOpening = 0;
 
     var LOADED_TIMEOUT_MS = 18000;
 
@@ -536,6 +539,7 @@ var application = (function () {
 
       releaseMiniappTorSocksIfHeld: function () {
         clearMiniappLoadedTimer();
+        if (miniappSocksAbort) miniappSocksAbort.abort();
 
         if (!miniappSocksHeld) return;
 
@@ -549,10 +553,11 @@ var application = (function () {
         }
       },
 
-      acquireMiniappTorSocksOnce: function (reason) {
+      acquireMiniappTorSocksOnce: function (reason, notify) {
         if (miniappSocksHeld) {
           return Promise.resolve(true);
         }
+        if (miniappSocksPending) return miniappSocksPending;
 
         if (
           !self.app.apps ||
@@ -561,11 +566,20 @@ var application = (function () {
           return Promise.resolve(false);
         }
 
-        return self.app.apps.acquireMiniappTorSocks(reason).then(function (ok) {
+        var apps = self.app.apps;
+        miniappSocksAbort = typeof AbortController !== "undefined" ? new AbortController() : null;
+        var signal = miniappSocksAbort && miniappSocksAbort.signal;
+        miniappSocksPending = apps.acquireMiniappTorSocks(reason, signal).then(function (ok) {
+          miniappSocksPending = null;
+          miniappSocksAbort = null;
           if (ok) {
+            if (!el.c) {
+              apps.releaseMiniappTorSocks();
+              return false;
+            }
             miniappSocksHeld = true;
 
-            try {
+            if (notify !== false) try {
               sitemessage(
                 self.app.localization.e("torusing_miniapp_temp_socks")
               );
@@ -574,6 +588,7 @@ var application = (function () {
 
           return !!ok;
         });
+        return miniappSocksPending;
       },
 
       decideMiniappNeedsTor: function (src) {
@@ -602,6 +617,7 @@ var application = (function () {
 
       startMiniappLoadedWatch: function (src, p) {
         clearMiniappLoadedTimer();
+        var opening = miniappFrameOpening;
 
         if (miniappSocksRetryDone) return;
         if (
@@ -644,6 +660,8 @@ var application = (function () {
               : null;
 
           actions.decideMiniappNeedsTor(src).then(function (needsTor) {
+            if (!el.c || opening !== miniappFrameOpening ||
+                el.c.find(".iframewrapper").hasClass("loaded")) return;
             if (!needsTor && !(hint && hint.fresh && hint.viaTor)) {
               try {
                 sitemessage(
@@ -658,7 +676,9 @@ var application = (function () {
               .then(function (ok) {
                 var frame;
 
-                if (!ok || !el.c) {
+                if (!el.c || opening !== miniappFrameOpening ||
+                    el.c.find(".iframewrapper").hasClass("loaded")) return;
+                if (!ok) {
                   try {
                     sitemessage(
                       self.app.localization.e("torusing_miniapp_load_failed")
@@ -1186,6 +1206,7 @@ var application = (function () {
         );
       },
       frameremote: function (scope, clbk) {
+        var opening = ++miniappFrameOpening;
         let _scope = scope;
         const tscope = appdata.tscope;
 
@@ -1216,6 +1237,7 @@ var application = (function () {
         const iframeAllowAttr = buildIframeAllowAttr(grantedPermissions || []);
 
         var mountFrame = function () {
+          if (!el.c || opening !== miniappFrameOpening) return;
           self.shell(
             {
               name: "frameremote",
@@ -1292,12 +1314,18 @@ var application = (function () {
           }
 
           apps.getCurrentTorMode().then(function (mode) {
+            if (!el.c || opening !== miniappFrameOpening) return;
+            if (mode === "always" && window.cordova) {
+              actions.acquireMiniappTorSocksOnce("before-init", false).then(mountFrame);
+              return;
+            }
             if (mode !== "auto") {
               mountFrame();
               return;
             }
 
             actions.decideMiniappNeedsTor(src).then(function (needsTor) {
+              if (!el.c || opening !== miniappFrameOpening) return;
               if (!needsTor) {
                 mountFrame();
                 return;
@@ -1305,10 +1333,7 @@ var application = (function () {
 
               actions
                 .acquireMiniappTorSocksOnce("before-init")
-                .then(function () {
-                  // Brief pause so Tor/SOCKS can settle before iframe navigation.
-                  setTimeout(mountFrame, 400);
-                });
+                .then(mountFrame);
             });
           });
         };
@@ -1484,6 +1509,7 @@ var application = (function () {
       },
 
       destroy: function () {
+        miniappFrameOpening++;
         actions.releaseMiniappTorSocksIfHeld();
 
         ed = {};

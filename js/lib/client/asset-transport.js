@@ -5,6 +5,7 @@
  */
 var AssetTransport = (function () {
 	var DEFAULT_TIMEOUT_MS = 30000
+	var TOR_READY_TIMEOUT_MS = 60000
 	var RESPONSE_TYPES = {
 		text: true,
 		arraybuffer: true,
@@ -133,10 +134,99 @@ var AssetTransport = (function () {
 		var transport = resolveTransportApi()
 
 		if (transport && typeof transport.resolveCordovaRequestUrl === 'function') {
+			if (getCordovaTorRunner()) {
+				return probeCordovaTor(url).then(function (useTor) {
+					return useTor ? transport.buildCordovaTorProxyUrl(url) : url
+				})
+			}
 			return transport.resolveCordovaRequestUrl(url)
 		}
 
 		return Promise.resolve(String(url || ''))
+	}
+
+	var getCordovaTorRunner = function () {
+		var cordova = typeof window !== 'undefined' && window.cordova
+		var runner = cordova && cordova.plugins && cordova.plugins.torRunner
+		return runner && runner.supportsReadinessEvents && runner
+	}
+
+	var waitForTorSettings = function (runner, predicate, deadline, signal) {
+		return new Promise(function (resolve, reject) {
+			var timer = setTimeout(function () {
+				cleanup()
+				reject({ code: 20, message: 'torreadytimeout' })
+			}, Math.max(0, deadline - Date.now()))
+
+			function cleanup() {
+				clearTimeout(timer)
+				document.removeEventListener('torRunnerSettingsChanged', check)
+				if (signal) signal.removeEventListener('abort', abort)
+			}
+
+			function abort() {
+				cleanup()
+				reject({ code: -1, message: 'aborted' })
+			}
+
+			function check() {
+				var settings = runner.getSettings()
+				if (!predicate(settings)) return
+
+				cleanup()
+				resolve(settings)
+			}
+
+			if (signal && signal.aborted) return abort()
+			if (signal) signal.addEventListener('abort', abort)
+			document.addEventListener('torRunnerSettingsChanged', check)
+			check()
+		})
+	}
+
+	var isTorEnabled = function (settings) {
+		return settings.torMode === 'AUTO' || settings.torMode === 'ALWAYS'
+	}
+
+	var waitForCordovaTor = function (deadline, signal) {
+		var runner = getCordovaTorRunner()
+		if (!runner) return Promise.resolve(true)
+
+		return waitForTorSettings(runner, function (settings) {
+			return settings.torState === 'RUNNING' || !isTorEnabled(settings)
+		}, deadline || Date.now() + TOR_READY_TIMEOUT_MS, signal).then(function (settings) {
+			return isTorEnabled(settings) && settings.torState === 'RUNNING'
+		})
+	}
+
+	var probeCordovaTor = function (url) {
+		var runner = getCordovaTorRunner()
+		if (!runner) return Promise.resolve(false)
+
+		var deadline = Date.now() + TOR_READY_TIMEOUT_MS
+		return waitForTorSettings(runner, function (settings) {
+			return !!settings.torMode
+		}, deadline).then(function (settings) {
+			if (!isTorEnabled(settings)) return false
+
+			return new Promise(function (resolve, reject) {
+				var timer = setTimeout(function () {
+					reject({ code: 20, message: 'torreadytimeout' })
+				}, Math.max(0, deadline - Date.now()))
+
+				runner.isUseWithTor(url, function (data) {
+					clearTimeout(timer)
+					resolve(data)
+				}, function () {
+					clearTimeout(timer)
+					reject({ code: -1, message: 'torcheckfailed' })
+				})
+			}).then(function (data) {
+				if (!data || (!data.redirect && !data.pending)) return false
+
+				return waitForCordovaTor(deadline)
+			})
+		})
 	}
 
 	var decodeJson = function (raw) {
@@ -447,6 +537,8 @@ var AssetTransport = (function () {
 
 	var api = {
 		DEFAULT_TIMEOUT_MS: DEFAULT_TIMEOUT_MS,
+		probeCordovaTor: probeCordovaTor,
+		waitForCordovaTor: waitForCordovaTor,
 
 		fetch: function (opts) {
 			if (!opts || !opts.url) {

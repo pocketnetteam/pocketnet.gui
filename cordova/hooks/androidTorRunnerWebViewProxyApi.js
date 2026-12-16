@@ -311,10 +311,202 @@ var patches = [
 			'};\n' +
 			'\n' +
 			'exports.getSettings = function()'
+	},
+	{
+		rel: pluginJava("plugin", "TorPluginManager.kt"),
+		marker: "put(\"pending\", redirect)",
+		from: `put("redirect", false)
+                put("port", 0)`,
+		to: `put("redirect", false)
+                put("pending", redirect)
+                put("port", 0)`
+	},
+	{
+		rel: path.join("www", "tor-runner.js"),
+		marker: "torRunnerSettingsChanged",
+		from: `        this._settings = options;
+    }
+
+    const error`,
+		to: `        this._settings = options;
+        document.dispatchEvent(new Event('torRunnerSettingsChanged'));
+    }
+
+    const error`
+	},
+	{
+		rel: path.join('www', 'tor-runner.js'),
+		marker: 'exports.supportsReadinessEvents',
+		from: 'exports._pluginInitialize = function()',
+		to: 'exports.supportsReadinessEvents = true;\n\nexports._pluginInitialize = function()'
+	},
+	{
+		rel: pluginJava("domain", "configuration", "WebViewProxyManager.kt"),
+		marker: "onApplied:",
+		from: `    fun activateProxy()
+    fun clearProxy()`,
+		to: `    fun activateProxy(onApplied: (Boolean) -> Unit = {})
+    fun clearProxy(onApplied: (Boolean) -> Unit = {})`
+	},
+	{
+		rel: pluginJava("data", "configuration", "WebViewProxyManagerImpl.kt"),
+		marker: "onApplied:",
+		from: /    override fun activateProxy\(\)[\s\S]+?(?=    override fun isProxyOverrideSupported)/,
+		to: `    override fun activateProxy(onApplied: (Boolean) -> Unit) =
+        webViewProxy.activateProxy(LOOPBACK_ADDRESS, configuration.getTorSocksPort(), onApplied)
+
+    override fun clearProxy(onApplied: (Boolean) -> Unit) =
+        webViewProxy.clearProxy(onApplied)
+
+`
+	},
+	{
+		rel: pluginJava("plugin", "TorPluginManager.kt"),
+		marker: "WebView proxy activation failed",
+		from: `        enableWebViewProxy()
+        callbackContext?.success()
+    }
+
+    /**
+     * Clear temporary`,
+		to: `        webViewProxyManager.activateProxy { applied ->
+            if (applied) callbackContext?.success() else callbackContext?.error("WebView proxy activation failed")
+        }
+    }
+
+    /**
+     * Clear temporary`
+	},
+	{
+		rel: pluginJava("plugin", "TorPluginManager.kt"),
+		marker: "WebView proxy clear failed",
+		from: `        disableWebViewProxy()
+        callbackContext?.success()
+    }
+
+    fun checkAddress(`,
+		to: `        webViewProxyManager.clearProxy { applied ->
+            if (applied) callbackContext?.success() else callbackContext?.error("WebView proxy clear failed")
+        }
+    }
+
+    fun checkAddress(`
+	},
+	{
+		rel: pluginJava('domain', 'core', 'CoreStatus.java'),
+		marker: 'public CoreState getCordovaTorState()',
+		from: /    private void updateCordovaConfiguration\(\) \{[\s\S]+?(?=    private void setTorStatus)/,
+		to: `    public CoreState getCordovaTorState() {
+        CoreState state = torState;
+        if (state == RUNNING && isTorReady() && isTorConnectionAvailable()) {
+            return RUNNING;
+        }
+        if (state == STARTING || state == RUNNING || state == RESTARTING) {
+            return STARTING;
+        }
+        return STOPPED;
+    }
+
+    private void updateCordovaConfiguration() {
+        try {
+            setTorStatus(getCordovaTorState());
+        } catch (Exception e) {
+            loge("CoreStatus updateCordovaConfiguration", e);
+        }
+    }
+
+`
+	},
+	{
+		rel: pluginJava('plugin', 'TorPluginManager.kt'),
+		marker: 'coreStatus.cordovaTorState',
+		from: '            updatePluginConfiguration(callbackContext, configuration)',
+		to: '            configuration.put("torState", coreStatus.cordovaTorState.name)\n' +
+			'            updatePluginConfiguration(callbackContext, configuration)'
+	},
+	{
+		rel: pluginJava("framework", "WebViewProxy.kt"),
+		marker: "proxyChanges",
+		from: /    private var isRunning = false[\s\S]+?(?=    private class SynchronousExecutor)/,
+		to: `    private val proxyHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val proxyChanges = java.util.ArrayDeque<() -> Unit>()
+    private var activeProxy: String? = null
+
+    fun isProxyOverrideSupported(): Boolean =
+        WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
+
+    fun activateProxy(address: String, port: Int, onApplied: (Boolean) -> Unit) =
+        changeProxy("socks://$address:$port", onApplied)
+
+    fun clearProxy(onApplied: (Boolean) -> Unit) = changeProxy(null, onApplied)
+
+    private fun changeProxy(proxy: String?, onApplied: (Boolean) -> Unit) {
+        proxyHandler.post {
+            proxyChanges.add {
+                fun finish(applied: Boolean) {
+                    proxyChanges.removeFirst()
+                    try {
+                        onApplied(applied)
+                    } finally {
+                        proxyChanges.peekFirst()?.invoke()
+                    }
+                }
+
+                if (!isProxyOverrideSupported()) {
+                    finish(false)
+                } else if (activeProxy == proxy) {
+                    finish(true)
+                } else {
+                    val complete = Runnable {
+                        proxyHandler.post {
+                            activeProxy = proxy
+                            logi(if (proxy == null) "WebViewProxy is disabled" else "WebViewProxy is activated")
+                            finish(true)
+                        }
+                    }
+                    try {
+                        val controller = ProxyController.getInstance()
+                        if (proxy == null) {
+                            controller.clearProxyOverride(SynchronousExecutor(), complete)
+                        } else {
+                            val config = ProxyConfig.Builder()
+                                .addProxyRule(proxy)
+                                .addBypassRule("localhost")
+                                .build()
+                            controller.setProxyOverride(config, SynchronousExecutor(), complete)
+                        }
+                    } catch (e: Exception) {
+                        loge("WebViewProxy failure", e)
+                        finish(false)
+                    }
+                }
+            }
+            if (proxyChanges.size == 1) proxyChanges.peekFirst()?.invoke()
+        }
+    }
+
+`
+	},
+	{
+		rel: pluginJava('framework', 'WebViewProxy.kt'),
+		from: '    @Volatile\n    private val proxyHandler',
+		to: '    private val proxyHandler'
+	},
+	{
+		rel: pluginJava('framework', 'WebViewProxy.kt'),
+		from: 'import java.util.concurrent.atomic.AtomicBoolean\n',
+		to: ''
+	},
+	{
+		rel: pluginJava('data', 'configuration', 'WebViewProxyManagerImpl.kt'),
+		from: 'import pan.alexander.cordova.torrunner.utils.logger.Logger.logw\n',
+		to: ''
 	}
 ];
 
 var platformRelPaths = [
+	path.join('app', 'src', 'main', 'java', 'java', 'pan', 'alexander', 'cordova', 'torrunner', 'domain', 'core', 'CoreStatus.java'),
+	path.join('app', 'src', 'main', 'java', 'pan', 'alexander', 'cordova', 'torrunner', 'framework', 'WebViewProxy.kt'),
 	path.join(
 		'app',
 		'src',
@@ -404,9 +596,11 @@ function applyOne(filePath, patch) {
 
 	if (patch.marker && content.indexOf(patch.marker) !== -1) return false;
 
-	if (content.indexOf(patch.from) === -1) return false;
-
-	fs.writeFileSync(filePath, content.split(patch.from).join(patch.to));
+	var updated = patch.from instanceof RegExp
+		? content.replace(patch.from, function () { return patch.to; })
+		: content.split(patch.from).join(patch.to);
+	if (updated === content) return false;
+	fs.writeFileSync(filePath, updated);
 	return true;
 }
 
