@@ -192,7 +192,7 @@ Made with :yum: from Leipzig
 [cordova]: https://cordova.apache.org
 [shortcut_badger]: https://github.com/leolin310148/ShortcutBadger
 [favico_js]: http://lab.ejci.net/favico.js/
-[CLI]: http://cordova.apache.org/docs/en/edge/guide_cli_index.md.html#The%20Command-line%20Interface
+[CLI]: https://cordova.apache.org/docs/en/latest/guide/cli/index.html
 [npm]: https://www.npmjs.com/package/cordova-plugin-badge
 [gradle-guide]: https://cordova.apache.org/docs/en/latest/guide/platforms/android/#configuring-gradle
 [apache2_license]: http://opensource.org/licenses/Apache-2.0
