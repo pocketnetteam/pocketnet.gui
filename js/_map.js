@@ -263,6 +263,18 @@ __map =  {
 		],*/
 	},      
 
+	pkqrcode : {
+		uri : "pkqrcode",
+		href : "pkqrcode",
+		add : insertingfunc,
+
+		relations : [
+			{src : 'js/vendor/qr/qrious.min.js', f : 'js', require : function(){
+				QRious = require('./js/vendor/qr/qrious.min.js')
+			}},
+		],
+	},
+
 	bastyon_iphone: {
 		uri : "bastyon_iphone",
 		href : "bastyon_iphone",
