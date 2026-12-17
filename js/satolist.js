@@ -3190,7 +3190,17 @@ Platform = function (app, listofnodes) {
             if (!p) p = {}
             var id = makeid()
 
+            if (_.isString(ids) && ids.indexOf(',') > -1) {
+                ids = _.map(ids.split(','), function (txid) {
+                    return (txid || '').trim()
+                })
+            }
+
             if (!_.isArray(ids)) ids = [ids]
+
+            ids = _.filter(ids, function (txid) {
+                return txid
+            })
 
             app.nav.api.load({
 

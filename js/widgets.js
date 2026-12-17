@@ -19,12 +19,40 @@ var initiframeresizer = function(){
 var PNWIDGETS = function(){
     var self = this
 
+    // Normalize embed id(s): array or comma-separated string → trimmed non-empty list
+    var normalizeIds = function(id){
+        var list = []
+
+        if (Object.prototype.toString.call(id) === '[object Array]') {
+            list = id
+        }
+        else if (typeof id === 'string') {
+            list = id.indexOf(',') > -1 ? id.split(',') : [id]
+        }
+        else if (id != null && id !== '') {
+            list = [id]
+        }
+
+        var out = []
+        for (var i = 0; i < list.length; i++) {
+            var v = list[i]
+            if (v == null) continue
+            v = String(v).replace(/^\s+|\s+$/g, '')
+            if (v) out.push(v)
+        }
+        return out
+    }
+
     self.renders = {
         iframe : function(seed, action, id, p){
 
             var domain = window.pocketnetdomain || 'pocketnet.app'
+            var list = normalizeIds(id)
+            var idParam = list.length > 1
+                ? 'ids=' + encodeURIComponent(list.join(','))
+                : 'id=' + encodeURIComponent(list[0] || '')
             
-            return '<iframe width="100%" src="https://'+domain+'/openapi.html?action='+action+'&id='+id+'&embeddingSettigns='+p+'" id="pocketnet_iframe_'+seed+'" scrolling="no" style="border: none;" frameborder="0" marginheight="0" marginwidth="0" loading="lazy" allowfullscreen allowautoplay></iframe>'
+            return '<iframe width="100%" src="https://'+domain+'/openapi.html?action='+action+'&'+idParam+'&embeddingSettigns='+p+'" id="pocketnet_iframe_'+seed+'" scrolling="no" style="border: none;" frameborder="0" marginheight="0" marginwidth="0" loading="lazy" allowfullscreen allowautoplay></iframe>'
         }
     }
 
@@ -34,6 +62,8 @@ var PNWIDGETS = function(){
         if(!additional) additional = {}
 
         var elem = document.getElementById('pocketnet_' + seed);
+        var normalized = normalizeIds(id)
+        var papiId = normalized.length > 1 ? normalized : (normalized[0] || id)
 
         if (window.POCKETNETINSTANCE && fast){
 
@@ -55,7 +85,7 @@ var PNWIDGETS = function(){
 
             elem.addClass('openapipnet')
 
-            app.platform.papi[action](id, elem, null, embeddingSettigns, additional)
+            app.platform.papi[action](papiId, elem, null, embeddingSettigns, additional)
 
             if(action == 'transaction') return false
 
@@ -67,7 +97,7 @@ var PNWIDGETS = function(){
 
             initiframeresizer()
 
-            elem.innerHTML = self.renders.iframe(seed, action, id, p, additional)
+            elem.innerHTML = self.renders.iframe(seed, action, normalized.length ? normalized : id, p, additional)
 
             var domain = window.pocketnetdomain || 'pocketnet.app'
 

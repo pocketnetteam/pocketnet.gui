@@ -79,9 +79,40 @@ retry(function(){
 
 				
 				embeddingSettigns.openapi = true
+
+				var resolveIds = function(idValue, idsValue){
+					var raw = ''
+
+					if (idsValue) {
+						raw = idsValue
+					}
+					else if (idValue && String(idValue).indexOf(',') > -1) {
+						raw = idValue
+					}
+					else if (idValue) {
+						return idValue
+					}
+					else {
+						return null
+					}
+
+					var parts = String(raw).split(',')
+					var out = []
+
+					for (var i = 0; i < parts.length; i++) {
+						var v = String(parts[i] || '').replace(/^\s+|\s+$/g, '')
+						if (v) out.push(v)
+					}
+
+					if (!out.length) return null
+					if (out.length === 1) return out[0]
+					return out
+				}
+
+				var resolved = resolveIds(id, ids)
 				
-				if (app.platform.papi[action] && (id || ids)){
-					app.platform.papi[action](id || ids.split(','), el, null, embeddingSettigns)
+				if (app.platform.papi[action] && resolved){
+					app.platform.papi[action](resolved, el, null, embeddingSettigns)
 				}
 			}
 		});
