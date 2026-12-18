@@ -2,6 +2,9 @@
   padding: 1em;
   text-align: center;
 }
+#pkview .buttonWrapper .showQr {
+  margin-top: 0.5em;
+}
 #pkview .next {
   padding: 2em;
   text-align: center;

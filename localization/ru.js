@@ -2491,6 +2491,10 @@ _l.torusing_stat_totalTorBytes = "Всего, вызовы TOR"
 _l.torusing_settings = "Настройки TOR"
 _l.torusing_stats = "Статистика запросов"
 _l.torusing_proxychangequestion = "Вы уверены, что хотите изменить прокси?"
+_l.torusing_miniapp_webview_unsupported = "На этом WebView Tor не может закрыть страницы мини-приложений внутри приложения. Обновите Android System WebView или Chrome и откройте мини-приложение снова."
+_l.torusing_miniapp_always_only = "Страницы мини-приложений обычно идут через Tor в режиме Always. В Auto Tor может временно включиться, пока открыто заблокированное мини-приложение, и отключиться при выходе."
+_l.torusing_miniapp_temp_socks = "Открытие мини-приложения через Tor (временно)."
+_l.torusing_miniapp_load_failed = "Не удалось загрузить мини-приложение. Сайт может быть заблокирован или недоступен."
 
 _l.listeners = "Прослушали";
 
@@ -2685,6 +2689,10 @@ _l.external_source = "Откуда отправить PKOIN"
 _l.external_tTotal = "Аккаунт или кошелёк"
 _l.description = 'Описание'
 _l.getqrcode = 'Показать QR код'
+_l.qrprivatetitle = 'Войти на другом устройстве'
+_l.qrprivatewarning = 'Никому не передавайте этот QR-код! Он содержит ваш приватный ключ и даёт полный доступ к аккаунту и средствам. Не отправляйте его в чат и не сохраняйте скриншот.'
+_l.qrprivatehint = 'На своём другом устройстве откройте вход или добавление аккаунта и отсканируйте этот QR-код. Показывайте его только своему устройству.'
+_l.qrprivateerror = 'Не удалось создать QR-код. Закройте окно и попробуйте снова.'
 
 _l.stakelogo = "WPKOIN"
 _l.stakewrap = "Купить через Metamask"

@@ -103,6 +103,7 @@ __map =  {
 		{path : "js/lib/client/localnode/peertube.js", babelify : true},
 		{path : "js/lib/client/localnode/rpc-scenarios.js", babelify : true},
 		{path : "js/lib/client/localnode/index.js", babelify : true},
+		{path : "js/lib/client/asset-transport.js", babelify : true},
 		{path : "js/lib/client/api.js", babelify : true},
 		{path : "js/lib/client/resoursesdb.js", babelify : true},
 		{path : "js/kit.js", babelify : true},
@@ -261,6 +262,18 @@ __map =  {
 
 		],*/
 	},      
+
+	pkqrcode : {
+		uri : "pkqrcode",
+		href : "pkqrcode",
+		add : insertingfunc,
+
+		relations : [
+			{src : 'js/vendor/qr/qrious.min.js', f : 'js', require : function(){
+				QRious = require('./js/vendor/qr/qrious.min.js')
+			}},
+		],
+	},
 
 	bastyon_iphone: {
 		uri : "bastyon_iphone",

@@ -2695,6 +2695,10 @@ _l.torusing_stat_totalTorBytes = "Total, TOR"
 _l.torusing_settings = "TOR settings"
 _l.torusing_stats = "Networking statistics"
 _l.torusing_proxychangequestion = "Are you sure you want to change proxy?"
+_l.torusing_miniapp_webview_unsupported = "Tor cannot cover in-app miniapp pages on this WebView. Update Android System WebView or Chrome, then reopen the miniapp."
+_l.torusing_miniapp_always_only = "Remote miniapp pages normally use Tor in Always mode. In Auto, Tor may turn on temporarily while a blocked miniapp is open, then turn off when you leave."
+_l.torusing_miniapp_temp_socks = "Opening miniapp through Tor (temporary)."
+_l.torusing_miniapp_load_failed = "Could not load the miniapp. The site may be blocked or unavailable."
 
 _l.listeners = "Listeners";
 
@@ -2891,6 +2895,10 @@ _l.external_source = "Where to send PKOIN from"
 _l.external_tTotal = "Account or wallet"
 _l.description = 'Description'
 _l.getqrcode = 'Show QR code'
+_l.qrprivatetitle = 'Sign in on another device'
+_l.qrprivatewarning = 'Never share this QR code! It contains your private key and grants full access to your account and funds. Do not send it in a chat or save a screenshot.'
+_l.qrprivatehint = 'On your other device, open sign-in or add account and scan this QR code. Show it only to your own device.'
+_l.qrprivateerror = 'Could not create the QR code. Close this window and try again.'
 
 _l.stakelogo = 'WPKOIN'
 _l.stakewrap = "Buy via Metamask"

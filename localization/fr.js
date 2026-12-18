@@ -1424,6 +1424,10 @@ _l.torusing_stat_totalTorBytes = "Total, TOR requêtes"
 _l.torusing_settings = "Paramètres TOR"
 _l.torusing_stats = "Statistiques sur les requêtes"
 _l.torusing_proxychangequestion = "Êtes-vous sûr de vouloir changer de proxy?"
+_l.torusing_miniapp_webview_unsupported = "Tor ne peut pas couvrir les pages des mini-apps dans ce WebView. Mettez à jour Android System WebView ou Chrome, puis rouvrez la mini-app."
+_l.torusing_miniapp_always_only = "Les mini-apps passent généralement par Tor en mode Always. En Auto, Tor peut s'activer temporairement tant qu'une mini-app bloquée est ouverte, puis s'éteindre à la sortie."
+_l.torusing_miniapp_temp_socks = "Ouverture de la mini-app via Tor (temporaire)."
+_l.torusing_miniapp_load_failed = "Impossible de charger la mini-app. Le site est peut-être bloqué ou indisponible."
 
 /** ↓ Component UpdateNotifier ↓ */
 _l.updateNotifier_topHeading1 = 'Version';
@@ -2633,6 +2637,10 @@ _l.external_source = "D'où envoyer les PKOIN";
 _l.external_tTotal = "Compte ou portefeuille";
 _l.description = "Description";
 _l.getqrcode = "Afficher le code QR";
+_l.qrprivatetitle = "Se connecter sur un autre appareil"
+_l.qrprivatewarning = "Ne partagez jamais ce code QR ! Il contient votre clé privée et donne un accès complet à votre compte et à vos fonds. Ne l'envoyez pas dans une conversation et n'enregistrez pas de capture d'écran."
+_l.qrprivatehint = "Sur votre autre appareil, ouvrez la connexion ou l'ajout d'un compte et scannez ce code QR. Montrez-le uniquement à votre propre appareil."
+_l.qrprivateerror = "Impossible de créer le code QR. Fermez cette fenêtre et réessayez."
 _l.stakelogo = "WPKOIN";
 _l.stakewrap = "Acheter via Metamask";
 _l.pkoin_stake_info = "Connectez votre portefeuille à Metamask et achetez des WPKOIN";

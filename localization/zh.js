@@ -1071,6 +1071,10 @@ _l.torusing_stat_totalTorBytes = "总计，TOR电话"
 _l.torusing_settings = "TOR设置"
 _l.torusing_stats = "查询统计"
 _l.torusing_proxychangequestion = "你确定你要改变代理服务器吗？"
+_l.torusing_miniapp_webview_unsupported = "此 WebView 无法通过 Tor 覆盖应用内小程序页面。请更新 Android System WebView 或 Chrome，然后重新打开小程序。"
+_l.torusing_miniapp_always_only = "小程序通常在 Always 模式下走 Tor。在 Auto 下，打开被屏蔽的小程序时可能临时启用 Tor，离开后关闭。"
+_l.torusing_miniapp_temp_socks = "正在通过 Tor 打开小程序（临时）。"
+_l.torusing_miniapp_load_failed = "无法加载小程序。网站可能被屏蔽或不可用。"
 
 /** ↓ Component UpdateNotifier ↓ */
 _l.updateNotifier_topHeading1 = '更新';
@@ -2548,6 +2552,10 @@ _l.external_source = "从哪里发送 PKOIN";
 _l.external_tTotal = "账户或钱包";
 _l.description = '描述';
 _l.getqrcode = '显示二维码';
+_l.qrprivatetitle = '在另一台设备上登录'
+_l.qrprivatewarning = '切勿与任何人分享此二维码！它包含您的私钥，可完全访问您的账户和资金。请勿在聊天中发送或保存截图。'
+_l.qrprivatehint = '在您的另一台设备上打开登录或添加账户，然后扫描此二维码。仅向您自己的设备展示。'
+_l.qrprivateerror = '无法创建二维码。请关闭此窗口后重试。'
 _l.stakelogo = 'WPKOIN';
 _l.stakewrap = "通过 Metamask 购买";
 _l.pkoin_stake_info = "将您的钱包连接到 Metamask 并购买 WPKOIN";

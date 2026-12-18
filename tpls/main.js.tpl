@@ -774,7 +774,16 @@ function createWindow() {
 
     const shouldEnableTorSessionProxy = (payload) => {
         if (payload && typeof payload === 'object') {
-            return payload.direct !== false && payload.torMode === 'always';
+            if (payload.direct === false) {
+                return false;
+            }
+
+            // Temporary miniapp SOCKS under Tor auto (does not change stored torMode).
+            if (payload.forceSessionProxy === true) {
+                return true;
+            }
+
+            return payload.torMode === 'always';
         }
 
         return payload === true;

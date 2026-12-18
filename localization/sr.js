@@ -2739,6 +2739,10 @@ _l.torusing_stat_totalTorBytes = "Укупно, TOR"
 _l.torusing_settings = "TOR подешавања"
 _l.torusing_stats = "Статистика мреже"
 _l.torusing_proxychangequestion = "Да ли сте сигурни да желите да промените прокси?"
+_l.torusing_miniapp_webview_unsupported = "Tor не може да покрије странице миниапликација у овом WebView-у. Ажурирајте Android System WebView или Chrome, па поново отворите миниапликацију."
+_l.torusing_miniapp_always_only = "Миниапликације обично користе Tor у режиму Always. У Auto режиму Tor може привремено да се укључи док је блокирана миниапликација отворена, па да се искључи на изласку."
+_l.torusing_miniapp_temp_socks = "Отварање миниапликације преко Tor-а (привремено)."
+_l.torusing_miniapp_load_failed = "Није могуће учитати миниапликацију. Сајт је можда блокиран или недоступан."
 
 _l.listeners = "Слушаоци";
 _l.enterTheAmount = "Унесите износ у PKOIN да бисте видели домет вашег огласа и покренули оглас";
@@ -2923,6 +2927,10 @@ _l.external_source = "Одакле послати PKOIN"
 _l.external_tTotal = "Налог или новчаник"
 _l.description = "Опис"
 _l.getqrcode = "Прикажи QR код"
+_l.qrprivatetitle = 'Пријавите се на другом уређају'
+_l.qrprivatewarning = 'Никада никоме не прослеђујте овај QR код! Садржи ваш приватни кључ и даје потпун приступ налогу и средствима. Не шаљите га у чет и не чувајте снимак екрана.'
+_l.qrprivatehint = 'На другом свом уређају отворите пријаву или додавање налога и скенирајте овај QR код. Прикажите га само свом уређају.'
+_l.qrprivateerror = 'QR код није могуће направити. Затворите овај прозор и покушајте поново.'
 
 _l.stakelogo = "WPKOIN"
 _l.stakewrap = "Купи преко Metamask-а"
