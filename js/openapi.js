@@ -80,28 +80,44 @@ retry(function(){
 				
 				embeddingSettigns.openapi = true
 
+				// parameters() uses decodeURI, which leaves %2C encoded — decode before split
+				var parseIdList = function(value){
+					if (value == null || value === '') return []
+
+					var raw = String(value)
+
+					try {
+						raw = decodeURIComponent(raw)
+					}
+					catch (e) {
+						raw = raw.replace(/%2[cC]/g, ',')
+					}
+
+					var parts = raw.split(',')
+					var out = []
+
+					for (var i = 0; i < parts.length; i++) {
+						var v = String(parts[i] || '').replace(/^\s+|\s+$/g, '')
+						if (v) out.push(v)
+					}
+
+					return out
+				}
+
 				var resolveIds = function(idValue, idsValue){
-					var raw = ''
+					var out = []
 
 					if (idsValue) {
-						raw = idsValue
+						out = parseIdList(idsValue)
 					}
-					else if (idValue && String(idValue).indexOf(',') > -1) {
-						raw = idValue
+					else if (idValue && (String(idValue).indexOf(',') > -1 || String(idValue).indexOf('%2C') > -1 || String(idValue).indexOf('%2c') > -1)) {
+						out = parseIdList(idValue)
 					}
 					else if (idValue) {
 						return idValue
 					}
 					else {
 						return null
-					}
-
-					var parts = String(raw).split(',')
-					var out = []
-
-					for (var i = 0; i < parts.length; i++) {
-						var v = String(parts[i] || '').replace(/^\s+|\s+$/g, '')
-						if (v) out.push(v)
 					}
 
 					if (!out.length) return null

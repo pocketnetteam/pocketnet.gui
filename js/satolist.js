@@ -3190,13 +3190,49 @@ Platform = function (app, listofnodes) {
             if (!p) p = {}
             var id = makeid()
 
-            if (_.isString(ids) && ids.indexOf(',') > -1) {
-                ids = _.map(ids.split(','), function (txid) {
-                    return (txid || '').trim()
-                })
+            var decodeIdChunk = function (value) {
+                var raw = String(value == null ? '' : value)
+
+                if (raw.indexOf('%2C') > -1 || raw.indexOf('%2c') > -1) {
+                    try {
+                        raw = decodeURIComponent(raw)
+                    }
+                    catch (e) {
+                        raw = raw.replace(/%2[cC]/g, ',')
+                    }
+                }
+
+                return raw
+            }
+
+            if (_.isString(ids)) {
+                var rawIds = decodeIdChunk(ids)
+
+                if (rawIds.indexOf(',') > -1) {
+                    ids = _.map(rawIds.split(','), function (txid) {
+                        return (txid || '').trim()
+                    })
+                }
+                else {
+                    ids = [rawIds]
+                }
             }
 
             if (!_.isArray(ids)) ids = [ids]
+
+            // Expand any leftover %2C chunks if caller already split on literal commas only
+            ids = _.flatten(_.map(ids, function (txid) {
+                var raw = decodeIdChunk(txid).trim()
+
+                if (!raw) return []
+                if (raw.indexOf(',') > -1) {
+                    return _.map(raw.split(','), function (part) {
+                        return (part || '').trim()
+                    })
+                }
+
+                return [raw]
+            }))
 
             ids = _.filter(ids, function (txid) {
                 return txid

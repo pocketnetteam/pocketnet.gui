@@ -48,9 +48,14 @@ var PNWIDGETS = function(){
 
             var domain = window.pocketnetdomain || 'pocketnet.app'
             var list = normalizeIds(id)
-            var idParam = list.length > 1
-                ? 'ids=' + encodeURIComponent(list.join(','))
-                : 'id=' + encodeURIComponent(list[0] || '')
+            // Encode each id separately; keep literal commas so parameters()/decodeURI can split
+            var encoded = []
+            for (var i = 0; i < list.length; i++) {
+                encoded.push(encodeURIComponent(list[i]))
+            }
+            var idParam = encoded.length > 1
+                ? 'ids=' + encoded.join(',')
+                : 'id=' + (encoded[0] || '')
             
             return '<iframe width="100%" src="https://'+domain+'/openapi.html?action='+action+'&'+idParam+'&embeddingSettigns='+p+'" id="pocketnet_iframe_'+seed+'" scrolling="no" style="border: none;" frameborder="0" marginheight="0" marginwidth="0" loading="lazy" allowfullscreen allowautoplay></iframe>'
         }
