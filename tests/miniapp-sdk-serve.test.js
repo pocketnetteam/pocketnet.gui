@@ -32,15 +32,13 @@ test('packaged sdk.js can be read for native responses', () => {
 })
 
 test('Electron main process serves the packaged miniapp SDK', () => {
-	const mainSrc = fs.readFileSync(path.join(root, 'tpls/main.js.tpl'), 'utf8')
-	const runtimeSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8')
+	// main.js is generated from this template and is gitignored, so CI only has the tpl.
+	const src = fs.readFileSync(path.join(root, 'tpls/main.js.tpl'), 'utf8')
 
-	;[mainSrc, runtimeSrc].forEach((src) => {
-		assert.ok(src.indexOf("require('./js/lib/apps/sdk-serve.js')") !== -1)
-		assert.ok(src.indexOf('installMiniappSdkInterceptor') !== -1)
-		assert.ok(src.indexOf('Fetch.fulfillRequest') !== -1)
-		assert.ok(src.indexOf('shouldBlockMiniappLoopbackRequest') !== -1)
-	})
+	assert.ok(src.indexOf("require('./js/lib/apps/sdk-serve.js')") !== -1)
+	assert.ok(src.indexOf('installMiniappSdkInterceptor') !== -1)
+	assert.ok(src.indexOf('Fetch.fulfillRequest') !== -1)
+	assert.ok(src.indexOf('shouldBlockMiniappLoopbackRequest') !== -1)
 })
 
 test('Cordova template installs the local miniapp SDK plugin', () => {

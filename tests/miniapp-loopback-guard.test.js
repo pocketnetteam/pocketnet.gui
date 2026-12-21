@@ -136,15 +136,13 @@ test('nested public iframe cannot open localhost', () => {
 })
 
 test('Electron main process wires the guard without changing Tor proxy rules', () => {
-	const mainSrc = fs.readFileSync(path.join(root, 'tpls/main.js.tpl'), 'utf8')
-	const runtimeSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8')
+	// main.js is generated from this template and is gitignored, so CI only has the tpl.
+	const src = fs.readFileSync(path.join(root, 'tpls/main.js.tpl'), 'utf8')
 
-	;[mainSrc, runtimeSrc].forEach((src) => {
-		assert.ok(src.indexOf("require('./js/lib/apps/loopback-guard.js')") !== -1)
-		assert.ok(src.indexOf('shouldBlockMiniappLoopbackRequest') !== -1)
-		assert.ok(src.indexOf("proxyBypassRules: 'localhost'") !== -1)
-		assert.ok(src.indexOf("proxyRules: 'socks5://127.0.0.1:9250'") !== -1)
-	})
+	assert.ok(src.indexOf("require('./js/lib/apps/loopback-guard.js')") !== -1)
+	assert.ok(src.indexOf('shouldBlockMiniappLoopbackRequest') !== -1)
+	assert.ok(src.indexOf("proxyBypassRules: 'localhost'") !== -1)
+	assert.ok(src.indexOf("proxyRules: 'socks5://127.0.0.1:9250'") !== -1)
 })
 
 test('host-mediated miniapp fetch paths reject public loopback URLs', () => {
