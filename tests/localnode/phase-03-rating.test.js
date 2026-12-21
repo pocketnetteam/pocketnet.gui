@@ -24,7 +24,7 @@ function nodeInfoResult(extra) {
 		{
 			version: '0.22.0',
 			chain: 'main',
-			lastblock: { height: 100500, hash: 'abc' },
+			lastblock: { height: 4000000, hash: 'abc' },
 		},
 		extra || {}
 	)
@@ -152,9 +152,10 @@ test('calcAvailability: empty floor; HTTP success samples raise availability (no
 
 test('calcAvailability source has no wssconnected early exit', () => {
 	const src = fs.readFileSync(nodePath, 'utf8')
-	// Allow docs/comments that mention wssconnected; forbid a runtime gate.
-	assert.doesNotMatch(src, /if\s*\([^)]*wssconnected[^)]*\)\s*return/)
-	assert.match(src, /HTTP-only availability/)
+	// Soft boost when connected is OK; forbid proxy16-style hard gate (return when !wss).
+	assert.doesNotMatch(src, /if\s*\(\s*!?\s*wssconnected\s*\)\s*return/)
+	assert.doesNotMatch(src, /if\s*\(\s*!wssconnected\s*\)\s*return/)
+	assert.match(src, /HTTP remains valid when WSS is down|soft boost/i)
 })
 
 test('rating: inited+height+successes > 0; not inited / no height → 0', () => {
@@ -441,7 +442,7 @@ test('health: mock getnodeinfo success → canuse + ping height; no stub', async
 	assert.equal(manager.nodes[0].inited, true)
 	assert.equal(manager.nodes[0].canuse, true)
 	assert.equal(manager.nodes[0].allowRpc, true)
-	assert.equal(manager.nodes[0].height(), 100500)
+	assert.equal(manager.nodes[0].height(), 4000000)
 	assert.equal(manager.nodes[0].bchain, 'main')
 	assert.ok(transport.calls.length >= 1)
 	assert.match(transport.calls[0].url, /seed\.example:38081\/public\//)
@@ -450,12 +451,12 @@ test('health: mock getnodeinfo success → canuse + ping height; no stub', async
 	const proxy = new LocalNodeProxy(null, { manager: manager, transport: transport })
 	const ping = await proxy.ping()
 	assert.equal(ping.session, 'localnodes')
-	assert.equal(ping.height, 100500)
+	assert.equal(ping.height, 4000000)
 	assert.equal(ping.stub, undefined)
 	assert.equal(LocalNodeProxy.isPingOk(ping), true)
 
 	const info = await proxy.rpc('getnodeinfo')
-	assert.equal(info.lastblock.height, 100500)
+	assert.equal(info.lastblock.height, 4000000)
 })
 
 test('tls:true uses https://host:sport (Cordova/iOS ATS path)', async () => {
@@ -464,7 +465,7 @@ test('tls:true uses https://host:sport (Cordova/iOS ATS path)', async () => {
 		return {
 			jsonrpc: '2.0',
 			id: 1,
-			result: nodeInfoResult({ lastblock: { height: 42, hash: 'tls' } }),
+			result: nodeInfoResult({ lastblock: { height: 4000042, hash: 'tls' } }),
 		}
 	})
 	const manager = new LocalNodeManager({
@@ -560,7 +561,7 @@ test('ping: waits while probing then resolves; facade without manager stays stub
 			return {
 				jsonrpc: '2.0',
 				id: 1,
-				result: nodeInfoResult({ lastblock: { height: 42, hash: 'x' } }),
+				result: nodeInfoResult({ lastblock: { height: 4000042, hash: 'x' } }),
 			}
 		})
 	})
@@ -593,12 +594,12 @@ test('ping: waits while probing then resolves; facade without manager stays stub
 	release()
 	await probePromise
 	const mid = await pingPromise
-	assert.equal(mid.height, 42)
+	assert.equal(mid.height, 4000042)
 	assert.equal(mid.connecting, undefined)
 	assert.equal(mid.stub, undefined)
 
 	const after = await proxy.ping()
-	assert.equal(after.height, 42)
+	assert.equal(after.height, 4000042)
 
 	const bare = new LocalNodeProxy(null)
 	const stub = await bare.ping()
@@ -639,7 +640,7 @@ test('ping: waits through init (catalog load) until a seed answers', async () =>
 			return {
 				jsonrpc: '2.0',
 				id: 1,
-				result: nodeInfoResult({ lastblock: { height: 77, hash: 'h' } }),
+				result: nodeInfoResult({ lastblock: { height: 4000077, hash: 'h' } }),
 			}
 		})
 	})
@@ -691,7 +692,7 @@ test('ping: waits through init (catalog load) until a seed answers', async () =>
 	await initPromise
 
 	const result = await pingPromise
-	assert.equal(result.height, 77)
+	assert.equal(result.height, 4000077)
 	assert.equal(manager.isReady(), true)
 	assert.ok(result.canuse >= 1)
 })
@@ -763,6 +764,91 @@ test('ping: init finishes with no working node → nolocalnodes after wait', asy
 	})
 })
 
+test('ping: waits past empty seed health while init discovery still runs', async () => {
+	const clock = createFakeClock()
+	let releaseDiscovery
+	const discoveryGate = new Promise(function (resolve) {
+		releaseDiscovery = resolve
+	})
+
+	const transport = createMockTransport(function () {
+		const err = new Error('timeout')
+		err.code = 408
+		return Promise.reject(err)
+	})
+
+	const manager = new LocalNodeManager({
+		Node: LocalNode,
+		util: LocalNodeUtil,
+		transport: transport,
+		bestapplyInterval: 0,
+		now: clock.now,
+		loadSeeds: false,
+		loadCatalog: false,
+		probeHealth: true,
+		discoverOnInit: true,
+		// Cap stays 30s-family; old bug settled false as soon as healthState=done.
+		waitReadyMs: 5000,
+		setTimeout: clock.setTimeout,
+		clearTimeout: clock.clearTimeout,
+	})
+
+	manager.createNode(
+		clock.nodeOptions({
+			host: 'dead.example',
+			port: 38081,
+		})
+	)
+
+	manager.discoverPeers = function () {
+		return discoveryGate.then(function () {
+			const late = manager.createNode(
+				clock.nodeOptions({
+					host: 'late.example',
+					port: 38081,
+				})
+			)
+			manager.applyHealthResult(
+				late,
+				nodeInfoResult({ lastblock: { height: 55, hash: 'late' } }),
+				null
+			)
+			return [late]
+		})
+	}
+
+	const initPromise = manager.init()
+	const proxy = new LocalNodeProxy(null, { manager: manager })
+	const pingPromise = proxy.ping()
+
+	let pingSettled = false
+	pingPromise.then(
+		function () {
+			pingSettled = true
+		},
+		function () {
+			pingSettled = true
+		}
+	)
+
+	// Let seed health settle (empty); discovery still gated.
+	for (let i = 0; i < 30 && manager.healthState() === 'probing'; i++) {
+		clock.advance(20)
+		await Promise.resolve()
+	}
+
+	assert.equal(manager.isReady(), false)
+	assert.equal(pingSettled, false)
+
+	releaseDiscovery()
+	await initPromise
+
+	const result = await pingPromise
+	assert.equal(result.height, 55)
+	assert.ok(result.canuse >= 1)
+	assert.equal(pingSettled, true)
+})
+
 // --- T5 / ROADMAP 3.5: rating rises, penalty cuts weight, selectProbability picks seed ---
 
 test('T5: repeated mock 200 health raises rating and selectProbability returns seed key', async () => {
@@ -816,7 +902,7 @@ test('T5: repeated mock 200 health raises rating and selectProbability returns s
 
 	const proxy = new LocalNodeProxy(null, { manager: manager, transport: transport })
 	const info = await proxy.rpc('getnodeinfo')
-	assert.equal(info.lastblock.height, 100500)
+	assert.equal(info.lastblock.height, 4000000)
 	assert.ok(transport.calls.length >= 5)
 })
 
@@ -896,7 +982,9 @@ test('health: keeps probing batches until MIN_NODES_COUNT canuse', async () => {
 			return Promise.resolve({
 				jsonrpc: '2.0',
 				id: 1,
-				result: nodeInfoResult({ lastblock: { height: 200 + calls, hash: 'h' + calls } }),
+				result: nodeInfoResult({
+					lastblock: { height: 4000200 + calls, hash: 'h' + calls },
+				}),
 			})
 		}
 		return Promise.reject({ code: -1, message: 'nativehttp' })
@@ -983,7 +1071,7 @@ test('findTick: probes when under MIN_NODES_COUNT; no-ops when already at min', 
 		return Promise.resolve({
 			jsonrpc: '2.0',
 			id: 1,
-			result: nodeInfoResult({ lastblock: { height: 99, hash: 'z' } }),
+			result: nodeInfoResult({ lastblock: { height: 4000099, hash: 'z' } }),
 		})
 	})
 
@@ -1039,7 +1127,7 @@ test('rpc: waits/probes until a canuse node appears', async () => {
 				return {
 					jsonrpc: '2.0',
 					id: 1,
-					result: nodeInfoResult({ lastblock: { height: 77, hash: 'w' } }),
+					result: nodeInfoResult({ lastblock: { height: 4000077, hash: 'w' } }),
 				}
 			})
 		}
@@ -1047,7 +1135,7 @@ test('rpc: waits/probes until a canuse node appears', async () => {
 		return Promise.resolve({
 			jsonrpc: '2.0',
 			id: 1,
-			result: nodeInfoResult({ lastblock: { height: 77, hash: 'w' } }),
+			result: nodeInfoResult({ lastblock: { height: 4000077, hash: 'w' } }),
 		})
 	})
 
@@ -1077,6 +1165,81 @@ test('rpc: waits/probes until a canuse node appears', async () => {
 
 	release()
 	const info = await rpcPromise
-	assert.equal(info.lastblock.height, 77)
+	assert.equal(info.lastblock.height, 4000077)
 	assert.equal(manager.canuseNodes().length, 1)
+})
+
+test('applyHealthResult: mainnet below MIN_BLOCK_HEIGHT_MAIN is not canuse', () => {
+	const clock = createFakeClock()
+	const manager = new LocalNodeManager({
+		Node: LocalNode,
+		util: LocalNodeUtil,
+		constants: LocalNodeConstants,
+		seeds: LocalNodeSeeds,
+		loadSeeds: false,
+		loadCatalog: false,
+		probeHealth: false,
+		discoverOnInit: false,
+	})
+	const node = manager.createNode(
+		clock.nodeOptions({
+			host: 'ancient.example',
+			port: 38081,
+		})
+	)
+	const minMain = LocalNodeConstants.MIN_BLOCK_HEIGHT_MAIN
+
+	assert.ok(minMain >= 3850000)
+
+	const rejected = manager.applyHealthResult(
+		node,
+		nodeInfoResult({ lastblock: { height: minMain - 1, hash: 'old' } }),
+		'main'
+	)
+	assert.equal(rejected, false)
+	assert.equal(node.canuse, false)
+	assert.equal(node.allowRpc, false)
+	assert.equal(node.inited, true)
+	assert.equal(node.height(), minMain - 1)
+
+	const accepted = manager.applyHealthResult(
+		node,
+		nodeInfoResult({ lastblock: { height: minMain, hash: 'ok' } }),
+		'main'
+	)
+	assert.equal(accepted, true)
+	assert.equal(node.canuse, true)
+	assert.equal(node.allowRpc, true)
+	assert.equal(node.height(), minMain)
+})
+
+test('applyHealthResult: MIN_BLOCK_HEIGHT_MAIN does not apply on test chain', () => {
+	const clock = createFakeClock()
+	const manager = new LocalNodeManager({
+		Node: LocalNode,
+		util: LocalNodeUtil,
+		constants: LocalNodeConstants,
+		seeds: LocalNodeSeeds,
+		loadSeeds: false,
+		loadCatalog: false,
+		probeHealth: false,
+		discoverOnInit: false,
+	})
+	const node = manager.createNode(
+		clock.nodeOptions({
+			host: 'test.example',
+			port: 38081,
+		})
+	)
+
+	const ok = manager.applyHealthResult(
+		node,
+		nodeInfoResult({
+			chain: 'test',
+			lastblock: { height: 100, hash: 't' },
+		}),
+		'test'
+	)
+	assert.equal(ok, true)
+	assert.equal(node.canuse, true)
 })

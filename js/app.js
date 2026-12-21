@@ -2078,7 +2078,10 @@ Application = function (p) {
 		if(!window.cordova || isios()){
 			document.documentElement.style.setProperty('--app-margin-bottom-default', `40px`);
 		}else{
-			document.documentElement.style.setProperty('--app-margin-bottom-default', `0px`);
+			// Android: the native navigation bar size (see mobile.safearea), 0 until it is known
+			var barinsets = self.mobile.barinsets
+
+			document.documentElement.style.setProperty('--app-margin-bottom-default', `${barinsets ? barinsets.bottom : 0}px`);
 		}
 			
 
@@ -2633,11 +2636,37 @@ Application = function (p) {
 			if (window.cordova && !self.television) {
 				document.documentElement.style.setProperty('--app-margin-top-default', `25px`);
 				self.margintop = 25
+
+				self.mobile.nativeinsets()
 			}
 			else {
 				document.documentElement.style.setProperty('--app-margin-top-default', `0px`);
 			}
 
+		},
+
+		barinsets : null,
+
+		// Old Android WebViews report 0 for env(safe-area-inset-*) under the system bars:
+		// the real bar sizes from the StatusBar plugin become the minimum margins
+		nativeinsets: function () {
+			if (isios() || !window.StatusBar || !window.StatusBar.onInsets) return
+
+			window.StatusBar.onInsets(function (insets) {
+				if (!insets || typeof insets != 'object') return
+
+				var top = Number(insets.top) || 0
+				var bottom = Number(insets.bottom) || 0
+
+				self.mobile.barinsets = { top: top, bottom: bottom }
+
+				if (top > 0) {
+					document.documentElement.style.setProperty('--app-margin-top-default', `${top}px`);
+					self.margintop = top
+				}
+
+				document.documentElement.style.setProperty('--app-margin-bottom-default', `${bottom}px`);
+			})
 		},
 
 		inputs: {

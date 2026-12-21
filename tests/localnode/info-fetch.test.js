@@ -55,7 +55,7 @@ test('constants expose peertube list URL and storage key', () => {
 	)
 })
 
-test('extractArchivedPeertubeHosts matches proxy16 (swarm.list only)', () => {
+test('extractArchivedPeertubeHosts from swarm archived + archive map', () => {
 	const hosts = LocalNodeProxy.extractArchivedPeertubeHosts({
 		swarms: {
 			a: {
@@ -72,8 +72,7 @@ test('extractArchivedPeertubeHosts matches proxy16 (swarm.list only)', () => {
 	})
 
 	assert.ok(hosts.indexOf('swarm-a.example') !== -1)
-	// archive{} targets stay out of rewrite list (proxy16 getArchivedServers).
-	assert.ok(hosts.indexOf('archive0.example') === -1)
+	assert.ok(hosts.indexOf('archive0.example') !== -1)
 	assert.ok(hosts.indexOf('live.example') === -1)
 })
 
@@ -209,7 +208,7 @@ test('peertubeserversList: fetch ok writes storage; fail reads cache; empty → 
 	const ok = await okProxy.fetch('peertubeserversList')
 	assert.ok(ok.archivedPeertubeServers.indexOf('pt-archived.example') !== -1)
 	assert.ok(
-		ok.archivedPeertubeServers.indexOf('pt-archive-entry.example') === -1
+		ok.archivedPeertubeServers.indexOf('pt-archive-entry.example') !== -1
 	)
 	assert.ok(mem[LocalNodeConstants.PEERTUBE_LIST_STORAGE_KEY])
 
@@ -243,6 +242,49 @@ test('peertubeserversList: fetch ok writes storage; fail reads cache; empty → 
 	})
 	const empty = await emptyProxy.peertubeserversList()
 	assert.deepEqual(empty.archivedPeertubeServers, [])
+})
+
+test('peertubeserversList: peertube355-shaped swarm is SoT rewrite host', async () => {
+	const list355 = {
+		swarms: {
+			s61: {
+				archived: ['ar01'],
+				list: [
+					{
+						host: 'peertube355.pocketnet.app',
+						upload: false,
+						special: true,
+						online: false,
+					},
+				],
+			},
+		},
+		archive: {
+			ar01: {
+				host: 'peertube.archive.pocketnet.app',
+				upload: false,
+			},
+		},
+	}
+
+	const proxy = new LocalNodeProxy(null, {
+		createStore: false,
+		peertubeFetch: function () {
+			return Promise.resolve(list355)
+		},
+	})
+
+	const list = await proxy.fetch('peertubeserversList')
+	// extractArchivedHosts includes original swarm hosts and archive map hosts
+	// (same contract as extractArchivedPeertubeHosts unit test above).
+	assert.ok(
+		list.archivedPeertubeServers.indexOf('peertube355.pocketnet.app') !== -1
+	)
+	assert.ok(
+		list.archivedPeertubeServers.indexOf(
+			'peertube.archive.pocketnet.app'
+		) !== -1
+	)
 })
 
 test('stub fetch: exchanges/history, urlPreview*, stats resolve without error', async () => {

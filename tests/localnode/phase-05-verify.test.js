@@ -63,7 +63,7 @@ function healthyResult() {
 		result: {
 			version: '0.22.19',
 			chain: 'main',
-			lastblock: { height: 42, hash: 'h' },
+			lastblock: { height: 4000000, hash: 'h' },
 		},
 	}
 }

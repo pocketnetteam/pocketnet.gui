@@ -20,7 +20,7 @@ function nodeInfoResult(overrides) {
 		{
 			version: '0.22.19',
 			chain: 'main',
-			lastblock: { height: 100, hash: 'abc' },
+			lastblock: { height: 4000000, hash: 'abc' },
 		},
 		overrides || {}
 	)

@@ -94,6 +94,7 @@ __map =  {
 		{path : "js/lib/client/localnode/util.js", babelify : true},
 		{path : "js/lib/client/localnode/constants.js", babelify : true},
 		{path : "js/lib/client/localnode/seeds.js", babelify : true},
+		{path : "js/lib/client/localnode/wss.js", babelify : true},
 		{path : "js/lib/client/localnode/node.js", babelify : true},
 		{path : "js/lib/client/localnode/store.js", babelify : true},
 		{path : "js/lib/client/localnode/manager.js", babelify : true},
