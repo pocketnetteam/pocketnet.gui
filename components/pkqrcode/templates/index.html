@@ -1,0 +1,18 @@
+<div id="<%-module.map.id%>">
+	<div class="qrCard">
+		<h2><%=e('qrprivatetitle')%></h2>
+
+		<p class="warning" role="alert">
+			<i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+			<%=e('qrprivatewarning')%>
+		</p>
+
+		<p class="hint"><%=e('qrprivatehint')%></p>
+
+		<canvas class="qrcode unselectable" role="img" aria-label="<%=e('privatekeyqr')%>"></canvas>
+
+		<p class="error hidden" role="alert"><%=e('qrprivateerror')%></p>
+
+		<button class="close button orange rounded"><%=e('close')%></button>
+	</div>
+</div>

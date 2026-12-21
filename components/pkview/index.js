@@ -34,6 +34,43 @@ var pkview = (function(){
 						name : name
 					})
 				}
+			},
+
+			showqr : function(){
+				var keyPair = null;
+
+				try{
+					keyPair = self.app.user.keysPairFromPrivate(current.mk || current.mnemonicKey);
+
+					if (!keyPair)
+						keyPair = self.app.user.keysPairFromPrivate(current.mnemonicKey);
+				}
+				catch(e){}
+
+				if (!keyPair){
+					sitemessage(self.app.localization.e('qrprivateerror'));
+					return;
+				}
+
+				var payload = '';
+
+				try{
+					payload = 'private:' + keyPair.toWIF();
+				}
+				catch(e){
+					sitemessage(self.app.localization.e('qrprivateerror'));
+					return;
+				}
+
+				self.app.nav.api.load({
+					open : true,
+					id : 'pkqrcode',
+					inWnd : true,
+					history : false,
+					essenseData : {
+						payload : payload
+					}
+				});
 			}
 		}
 
@@ -168,6 +205,8 @@ var pkview = (function(){
 
 						sitemessage(self.app.localization.e('successfullycopied'))
 					})
+
+					p.el.find('.showQr').on('click', actions.showqr)
 
 					/*p.el.find('.save').on('click', function(){
 

@@ -1,41 +1,102 @@
-<div class="miniapp-container">
+<div class="miniapp-container miniapp-detail">
+    <a class="back-link" href="devapplications"><%= e('fordevelopers') %></a>
+
     <div class="header">
         <div class="icon-name">
             <img src="<%= icon %>" alt="<%= e('miniApp_iconAltText') %>" class="app-icon">
-            <div class="app-title"><%= name %></div>
+            <div class="app-heading">
+                <div class="app-kicker"><%= e('miniApp_manageTitle') %></div>
+                <div class="app-title"><%= name %></div>
+                <div class="app-meta">
+                    <% if (id) { %>
+                    <span class="app-id"><%= id %></span>
+                    <% } %>
+                    <% if (appStatus === 'development') { %>
+                    <span class="status-badge status-dev"><%= e('miniApp_statusDevelopment') %></span>
+                    <% } else { %>
+                    <span class="status-badge status-published"><%= e('miniApp_statusPublished') %></span>
+                    <% } %>
+                    <% if (version) { %>
+                    <span class="app-version"><%= e('miniApp_versionLabel') %> <%= version %></span>
+                    <% } %>
+                </div>
+            </div>
         </div>
 
         <div class="actions">
+            <button type="button" class="open-app-btn" id="goToApp"><%= e('miniApp_goToAppLinkText') %></button>
             <% if (appStatus === 'development') { %>
-            <button class="publish-app-btn"><%= e('miniApp_publishButton') %></button>
+            <button type="button" class="publish-app-btn"><%= e('miniApp_publishButton') %></button>
             <% } %>
-            <button class="delete-app-btn"><%= e('miniApp_deleteButton') %></button>
-            <button class="edit-app-btn"><%= e('miniApp_editButton') %></button>
+            <button type="button" class="edit-app-btn"><%= e('miniApp_editButton') %></button>
+            <button type="button" class="delete-app-btn"><%= e('miniApp_deleteButton') %></button>
         </div>
     </div>
 
     <div class="content">
-        <div class="info-section">
-            <div class="details">
-                <div class="label"><%= e('miniApp_authorLabel') %>:</div>
-                <div class="value"><%= author %></div>
-
-                <div class="label"><%= e('miniApp_tagsLabel') %>:</div>
-                <div class="value"><%= tags %></div>
-
-                <div class="label"><%= e('miniApp_permissionsLabel') %>:</div>
-                <div class="value"><%= permissions %></div>
-
-                <div class="label"><%= e('miniApp_idLabel') %>:</div>
-                <div class="value"><%= id %></div>
-
-                <div class="label"><%= e('miniApp_linkLabel') %>:</div>
-                <a class="value details-app-link" href="application?id=<%=id%>"><%= e('miniApp_goToAppLinkText') %></a>
+        <div class="description">
+            <div class="section-title"><%= e('miniApp_descriptionLabel') %></div>
+            <p><%= description || e('miniApp_descriptionUnavailable') %></p>
+            <% if (tags && tags.length) { %>
+            <div class="chip-row">
+                <% _.each(tags, function(tag) { %>
+                <span class="chip"><%= tag %></span>
+                <% }) %>
             </div>
+            <% } %>
         </div>
 
-        <div class="description">
-            <p><%= description || e('miniApp_descriptionUnavailable') %></p>
+        <div class="info-grid">
+            <div class="info-card">
+                <div class="section-title"><%= e('miniApp_infoSectionTitle') %></div>
+
+                <div class="info-row">
+                    <div class="label"><%= e('miniApp_authorLabel') %></div>
+                    <div class="value">
+                        <% if (author) { %>
+                        <a class="author-link" href="author?address=<%= author %>"><%= author %></a>
+                        <% } else { %>
+                        <span class="empty-value">—</span>
+                        <% } %>
+                    </div>
+                </div>
+
+                <div class="info-row">
+                    <div class="label"><%= e('miniApp_permissionsLabel') %></div>
+                    <div class="value">
+                        <% if (permissions && permissions.length) { %>
+                        <div class="chip-row">
+                            <% _.each(permissions, function(permission) { %>
+                            <span class="chip"><%= permission %></span>
+                            <% }) %>
+                        </div>
+                        <% } else { %>
+                        <span class="empty-value">—</span>
+                        <% } %>
+                    </div>
+                </div>
+            </div>
+
+            <div class="info-card">
+                <div class="section-title"><%= e('miniApp_deploymentSectionTitle') %></div>
+
+                <div class="info-row">
+                    <div class="label"><%= e('miniApp_idLabel') %></div>
+                    <div class="value mono"><%= id || '—' %></div>
+                </div>
+
+                <div class="info-row">
+                    <div class="label"><%= e('miniApp_scopeLabel') %></div>
+                    <div class="value"><%= scope || '—' %></div>
+                </div>
+
+                <% if (tscope) { %>
+                <div class="info-row">
+                    <div class="label"><%= e('miniApp_tScopeLabel') %></div>
+                    <div class="value"><%= tscope %></div>
+                </div>
+                <% } %>
+            </div>
         </div>
     </div>
 </div>

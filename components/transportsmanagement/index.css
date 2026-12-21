@@ -49,6 +49,14 @@
 #transportsmanagement .settingsWrapper {
   padding: 1.5em 0;
 }
+#transportsmanagement .torMiniappNote .disclaimer {
+  margin-top: 0.5em;
+  margin-bottom: 0.5em;
+}
+#transportsmanagement .torMiniappNote .disclaimer span {
+  font-size: 0.8em;
+  color: rgb(var(--color-txt-orange));
+}
 #transportsmanagement .stats {
   -moz-transition: opacity 0.3s;
   -o-transition: opacity 0.3s;

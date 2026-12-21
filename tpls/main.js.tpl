@@ -13,6 +13,8 @@ const IpcBridge =require('./js/electron/ipcbridge.js')
 const { Bridge: TranscoderBridge } = require('./js/electron/transcoding2.js');
 const { initFsFetchBridge } = require('./js/transports/fs-fetch.js');
 const VideoDownload = require('./js/electron/video-download.js');
+const MiniappLoopbackGuard = require('./js/lib/apps/loopback-guard.js');
+const MiniappSdkServe = require('./js/lib/apps/sdk-serve.js');
 
 const electronLocalshortcut = require('electron-localshortcut');
 
@@ -388,6 +390,65 @@ function initApp() {
 
 }
 
+function installMiniappSdkInterceptor(targetWin) {
+    if (!targetWin || targetWin.isDestroyed()) return;
+
+    const contents = targetWin.webContents;
+    const dbg = contents.debugger;
+
+    const fulfillOrContinue = function(requestId, url) {
+        if (!MiniappSdkServe.isMiniappSdkUrl(url)) {
+            return dbg.sendCommand('Fetch.continueRequest', { requestId: requestId });
+        }
+
+        const source = MiniappSdkServe.readSdkSource();
+        if (!source) {
+            return dbg.sendCommand('Fetch.continueRequest', { requestId: requestId });
+        }
+
+        return dbg.sendCommand('Fetch.fulfillRequest', {
+            requestId: requestId,
+            responseCode: 200,
+            responseHeaders: MiniappSdkServe.cdpResponseHeaders(),
+            body: Buffer.from(source, 'utf8').toString('base64')
+        }).catch(function() {
+            return dbg.sendCommand('Fetch.continueRequest', { requestId: requestId });
+        });
+    };
+
+    const attach = function() {
+        if (!targetWin || targetWin.isDestroyed()) return;
+        if (contents.isDevToolsOpened && contents.isDevToolsOpened()) return;
+
+        try {
+            if (!dbg.isAttached()) dbg.attach('1.3');
+        } catch (e) {
+            return;
+        }
+
+        dbg.sendCommand('Fetch.enable', {
+            patterns: MiniappSdkServe.electronFetchPatterns()
+        }).catch(function() {});
+    };
+
+    if (!contents.__miniappSdkInterceptorBound) {
+        contents.__miniappSdkInterceptorBound = true;
+
+        dbg.on('message', function(event, method, params) {
+            if (method !== 'Fetch.requestPaused' || !params) return;
+            fulfillOrContinue(params.requestId, params.request && params.request.url).catch(function() {});
+        });
+
+        dbg.on('detach', function() {
+            setTimeout(attach, 400);
+        });
+
+        contents.on('devtools-closed', attach);
+    }
+
+    attach();
+}
+
 function createWindow() {
     const screen = require('electron').screen;
     const mainScreen = screen.getPrimaryDisplay();
@@ -636,6 +697,15 @@ function createWindow() {
         }
     });
 
+    win.webContents.session.webRequest.onBeforeRequest((details, callback) => {
+        if (MiniappLoopbackGuard.shouldBlockMiniappLoopbackRequest(details)) {
+            callback({ cancel: true });
+            return;
+        }
+
+        callback({});
+    });
+
     win.webContents.session.webRequest.onHeadersReceived({ urls: [] }, (detail, callback) => {
         const xFrameOriginKey = Object.keys(detail.responseHeaders).find(header => String(header).match(/^x-frame-options$/i));
 
@@ -645,6 +715,8 @@ function createWindow() {
 
         callback({ cancel: false, responseHeaders: detail.responseHeaders });
     });
+
+    installMiniappSdkInterceptor(win);
 
 
 
@@ -774,7 +846,16 @@ function createWindow() {
 
     const shouldEnableTorSessionProxy = (payload) => {
         if (payload && typeof payload === 'object') {
-            return payload.direct !== false && payload.torMode === 'always';
+            if (payload.direct === false) {
+                return false;
+            }
+
+            // Temporary miniapp SOCKS under Tor auto (does not change stored torMode).
+            if (payload.forceSessionProxy === true) {
+                return true;
+            }
+
+            return payload.torMode === 'always';
         }
 
         return payload === true;

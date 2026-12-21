@@ -108,6 +108,7 @@ When a Cordova (Android/iOS) or Electron (macOS/Windows/Linux) build suddenly fa
 ## Related docs
 
 - Local Node Proxy (client-side truncated node manager for Cordova/browser, Electron-parity `direct` proxy): see [`docs/local-node-proxy/README.md`](docs/local-node-proxy/README.md), roadmap in [`docs/local-node-proxy/ROADMAP.md`](docs/local-node-proxy/ROADMAP.md). Agents implementing it should follow [`docs/local-node-proxy/AGENT_CHECKLIST.md`](docs/local-node-proxy/AGENT_CHECKLIST.md). Preferred driver skill: [`.cursor/skills/next-step-local-node-proxy/SKILL.md`](.cursor/skills/next-step-local-node-proxy/SKILL.md) (`next-step-local-node-proxy` — plan phase if missing, else execute next plan step and run `tests/localnode` gates; see [`docs/local-node-proxy/TESTING.md`](docs/local-node-proxy/TESTING.md)).
+- Tor Asset Transport (frontend raw HTTP for miniapp icons/manifests/HTML and Tor-aware host fetches; keep RPC JSON-only): see [`docs/tor-asset-transport/README.md`](docs/tor-asset-transport/README.md), roadmap in [`docs/tor-asset-transport/ROADMAP.md`](docs/tor-asset-transport/ROADMAP.md). Agents should follow [`docs/tor-asset-transport/AGENT_CHECKLIST.md`](docs/tor-asset-transport/AGENT_CHECKLIST.md) and [`docs/tor-asset-transport/TESTING.md`](docs/tor-asset-transport/TESTING.md).
 
 ## Current Boost Context
 

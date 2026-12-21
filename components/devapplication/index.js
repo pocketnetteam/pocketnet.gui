@@ -54,7 +54,12 @@ var devapplication = (function () {
         app.apps
           .validateResources(newAppData)
           .then(() => {
-            if (application.hash) {
+            return resolvePublishedHash(application);
+          })
+          .then((hash) => {
+            if (hash) {
+              application.hash = hash;
+              newAppData.hash = hash;
               return new Promise((resolve, reject) => {
                 self.app.platform.api.actions.miniapp(newAppData, (_, err) => {
                   if (err) {
@@ -67,12 +72,18 @@ var devapplication = (function () {
                   resolve();
                 });
               });
-            } else {
+            }
+
+            if (app.apps.get.appStatusById(applicationId) === "development") {
               return app.apps.editAppInConfig({
                 id: applicationId,
                 ...updatedData,
               });
             }
+
+            return Promise.reject({
+              message: "missing:application",
+            });
           })
           .then(() => {
             onEditComplete(newAppData);
@@ -133,7 +144,7 @@ var devapplication = (function () {
           tags: application.tags,
         };
 
-        self.app.platform.api.actions.miniapp(publishData, async (_, err) => {
+        self.app.platform.api.actions.miniapp(publishData, async (alias, err) => {
           globalpreloader(false);
 
           if (!err) {
@@ -141,6 +152,12 @@ var devapplication = (function () {
               self.app.localization.e("miniApp_publishSuccessMessage")
             );
             await app.apps.removeAppFromLocalhost(applicationId);
+            var publishedHash = alias && (alias.hash || alias.txid);
+            if (publishedHash) {
+              application.hash = publishedHash;
+              application.id = application.id || applicationId;
+              app.apps.setPublishedHash(applicationId, publishedHash);
+            }
             loadMiniApp();
           } else {
             sitemessage(self.app.localization.e("miniApp_publishErrorMessage"));
@@ -525,13 +542,23 @@ var devapplication = (function () {
         );
       },
       miniAppManager: function (application) {
-        const description =
-          application.manifest?.description ||
-          application.manifest.descriptions;
+        const manifest = application.manifest || {};
+        const description = manifest.description || manifest.descriptions;
         const localizedDescription =
           typeof description === "string"
             ? description
             : description?.[app.localization.key] ?? description?.["en"];
+        const tags = _.isArray(application.tags)
+          ? application.tags
+          : application.tags
+          ? String(application.tags).split(",")
+          : [];
+        const permissions = _.isArray(manifest.permissions)
+          ? manifest.permissions
+          : [];
+        const cleanHost = function (value) {
+          return value ? String(value).replace(/^https?:\/\//, "") : "";
+        };
 
         self.shell(
           {
@@ -539,14 +566,19 @@ var devapplication = (function () {
             el: el.c.find(".content"),
             data: {
               icon: application?.icon,
-              id: application.manifest?.id,
-              name: application?.name || application.manifest?.name,
+              id: manifest.id || application.id || applicationId,
+              name: application?.name || manifest.name,
               appStatus: app.apps.get.appStatusById(applicationId),
-              author: application.manifest?.author,
-              tags: application.tags?.join(", ") || [],
-              permissions: application.manifest?.permissions?.join(", "),
-              version: application.manifest?.versiontxt,
-              scope: application.manifest.scope,
+              author: manifest.author || application.address,
+              tags: _.compact(
+                _.map(tags, function (tag) {
+                  return String(tag || "").trim();
+                })
+              ),
+              permissions: permissions,
+              version: manifest.versiontxt || application.version,
+              scope: cleanHost(application.scope || manifest.scope),
+              tscope: cleanHost(application.tscope || manifest.tscope),
               description: localizedDescription,
             },
           },
@@ -558,6 +590,30 @@ var devapplication = (function () {
           }
         );
       },
+    };
+
+    var resolvePublishedHash = function (currentApplication) {
+      if (currentApplication && currentApplication.hash) {
+        return Promise.resolve(currentApplication.hash);
+      }
+
+      if (app.apps.get.appStatusById(applicationId) === "development") {
+        return Promise.resolve("");
+      }
+
+      return app.apps
+        .hydratePublishedApp(currentApplication || { id: applicationId })
+        .then(function (hydrated) {
+          if (hydrated && hydrated.hash) {
+            if (application) application.hash = hydrated.hash;
+            return hydrated.hash;
+          }
+
+          return "";
+        })
+        .catch(function () {
+          return "";
+        });
     };
 
     var loadMiniApp = function (targetApplication) {
@@ -575,34 +631,36 @@ var devapplication = (function () {
         .application(applicationId)
         .then(function (response) {
           application = response.application || response.appdata?.data;
-          
-          if (
-            !application ||
-            (application.installing && !application.installed)
-          ) {
-            return self.app.apps
-              .install({
-                ...response.application,
-                develop: true,
-              })
-              .then(() => {
-                loadMiniApp();
-              });
-          }
 
-          if (
-            (application.manifest?.author || application.address) !==
-            userAddress
-          ) {
-            el.c
-              .find(".content")
-              .html(
-                `<p>${self.app.localization.e("miniApp_loadErrorMessage")}</p>`
-              );
-            return;
-          }
+          return resolvePublishedHash(application).then(function () {
+            if (
+              !application ||
+              (application.installing && !application.installed)
+            ) {
+              return self.app.apps
+                .install({
+                  ...response.application,
+                  develop: true,
+                })
+                .then(() => {
+                  loadMiniApp();
+                });
+            }
 
-          renders.miniAppView(application);
+            if (
+              (application.manifest?.author || application.address) !==
+              userAddress
+            ) {
+              el.c
+                .find(".content")
+                .html(
+                  `<p>${self.app.localization.e("miniApp_loadErrorMessage")}</p>`
+                );
+              return;
+            }
+
+            renders.miniAppView(application);
+          });
         })
         .catch(function (e) {
           console.error(e);

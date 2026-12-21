@@ -467,7 +467,7 @@ var Wallet = function(p){
             })
 
         },
-        send : function(key, tos){
+        send : function(key, tos, message){
 
             if(!addresses[key]) return Promise.reject('key')
 
@@ -475,7 +475,7 @@ var Wallet = function(p){
             var meta = null
 
             return self.unspents.getc(addresses[key]).then(unspents => {
-                return self.transactions.txfees(unspents, outputs, 'exclude')
+                return self.transactions.txfees(unspents, outputs, 'exclude', null, message)
             }).then(_meta => {
 
                 meta = _meta
@@ -503,7 +503,7 @@ var Wallet = function(p){
 
         },
 
-        addqueue : function(key, to, ip, amount){
+        addqueue : function(key, to, ip, amount, message){
             
             if(!to) return Promise.reject('to')
             if(!addresses[key]) return Promise.reject('key')
@@ -511,7 +511,22 @@ var Wallet = function(p){
             var queue = addresses[key].queue
             var all = addresses[key].all
 
-            if(_.find(queue, function(object){ return object.address == to && !object.executing})) return Promise.resolve()
+            var existing = _.find(queue, function(object){ return object.address == to && !object.executing})
+
+            // Monetization: merge amounts for the same pending address instead of silently dropping.
+            if(existing){
+                if(key === 'monetization' && amount){
+                    existing.amount = Number(((Number(existing.amount) || 0) + Number(amount)).toFixed(8))
+                    if(message) existing.message = message
+                    return new Promise((resolve, reject) => {
+                        db.update({ id: existing.id }, { $set: { amount: existing.amount, message: existing.message || '' } }, {}, function (err) {
+                            if(err) return reject(err)
+                            resolve(existing.id)
+                        })
+                    })
+                }
+                return Promise.resolve()
+            }
 
             var object = {
                 address : to,
@@ -520,7 +535,8 @@ var Wallet = function(p){
                 executed : '-',
                 ip : ip || '',
                 date : f.now(),
-                amount : amount || undefined
+                amount : amount || undefined,
+                message : message || undefined
             } 
 
             return self.checking(object).then(r => {
@@ -553,6 +569,46 @@ var Wallet = function(p){
             })
 
             
+        },
+
+        // Admin bulk enqueue: items = [{address, amount}], optional message (OP_RETURN).
+        enqueue : function(key, items, message){
+            if(!addresses[key]) return Promise.reject('key')
+            if(!_.isArray(items) || !items.length) return Promise.reject('items')
+            if(items.length > 5000) return Promise.reject('itemslimit')
+
+            var queued = []
+            var failed = []
+
+            var next = function(index){
+                if(index >= items.length){
+                    return Promise.resolve({ queued, failed })
+                }
+
+                var item = items[index] || {}
+                var address = item.address
+                var amount = Number(item.amount)
+
+                if(!address || !self.pocketnet.kit.address.validation(address)){
+                    failed.push({ address: address || null, error: 'address' })
+                    return next(index + 1)
+                }
+
+                if(!(amount > 0)){
+                    failed.push({ address, error: 'amount' })
+                    return next(index + 1)
+                }
+
+                return self.kit.addqueue(key, address, '', amount, message).then(id => {
+                    if(id) queued.push(id)
+                    return next(index + 1)
+                }).catch(e => {
+                    failed.push({ address, error: (e && e.message) ? e.message : String(e) })
+                    return next(index + 1)
+                })
+            }
+
+            return next(0)
         },
 
         makequeueE : function(key){
@@ -603,7 +659,11 @@ var Wallet = function(p){
                 }
             })
 
-            return self.kit.send(key, tos).then(r => {
+            // One OP_RETURN message per batch tx (same convention as client fastsend).
+            var message = _.find(queue, function(object){ return object.message })
+            message = message ? message.message : undefined
+
+            return self.kit.send(key, tos, message).then(r => {
 
 
                 addresses[key].queue = _.filter(addresses[key].queue, function(object){
@@ -779,7 +839,7 @@ var Wallet = function(p){
                 outputs : outputs
             })
         },
-        txfees : function(unspents, outputs, feeMode, keyPair){
+        txfees : function(unspents, outputs, feeMode, keyPair, message){
 
 
             var inputs = []
@@ -787,7 +847,7 @@ var Wallet = function(p){
 
             return self.transactions.txbase(unspents, outputs, 0, feeMode).then(r => {
 
-                return self.transactions.build(r.inputs, r.outputs, keyPair)
+                return self.transactions.build(r.inputs, r.outputs, keyPair, message)
 
             }).then(tx => {
 
@@ -799,7 +859,7 @@ var Wallet = function(p){
 
                 inputs = r.inputs
 
-                return self.transactions.build(r.inputs, r.outputs, keyPair)
+                return self.transactions.build(r.inputs, r.outputs, keyPair, message)
 
             }).then(tx => {
                 return Promise.resolve({
@@ -808,7 +868,7 @@ var Wallet = function(p){
                 })
             })
         },
-        build : function(inputs, outputs, keyPair){
+        build : function(inputs, outputs, keyPair, message){
 
             //var amount = 0;
             var k = smulti;
@@ -824,6 +884,14 @@ var Wallet = function(p){
             _.each(inputs, function (i) {
                 txb.addInput(i.txid, i.vout)
             })
+
+            // Payment tag (e.g. a:monetization) as OP_RETURN, matching client Transaction.message.
+            if(message){
+                var embed = self.pocketnet.lib.payments.embed({
+                    data: [Buffer.from(String(message), 'utf8')]
+                })
+                txb.addOutput(embed.output, 0)
+            }
 
             _.each(outputs, function (o) {
                 txb.addOutput(o.address, Number((k * o.amount).toFixed(0)));
