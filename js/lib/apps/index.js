@@ -519,6 +519,10 @@ var BastyonApps = function (app) {
                 var signature = app.user.signature(application.manifest.id)
                 var payload = (data.data && _.isObject(data.data)) ? data.data : {}
 
+                if (!miniappMayFetchUrl(application, url)) {
+                    return Promise.reject(appsError('authFetch:loopback'))
+                }
+
                 payload.signature = signature
 
                 return AssetTransport.fetch({
@@ -1374,6 +1378,10 @@ var BastyonApps = function (app) {
 
         if(application.id == 'undefined' || !application.id) return
 
+        if (installed[application.id]) {
+            installed[application.id] = _.extend({}, installed[application.id], application);
+        }
+
         if (
           !localdata[application.id] ||
           !_.isEqual(localdata[application.id].data, application)
@@ -1636,12 +1644,14 @@ var BastyonApps = function (app) {
         delete listening[application.manifest.id]
     }
 
-    var listener = function (event) {
-        var application = _.find(installed, (application) => {
+    var findApplicationByOrigin = function (origin) {
+        if (!origin) return null
+
+        return _.find(installed, (application) => {
            const _scope = application.scope || application.manifest.scope;
 
-           if (!_scope || !event.origin) {
-             return false; 
+           if (!_scope) {
+             return false;
            }
 
            const normalizedScope = self.normalizeScopeUrl(_scope);
@@ -1651,11 +1661,40 @@ var BastyonApps = function (app) {
              : null;
 
            const isOriginMatch =
-             normalizedScope.startsWith(event.origin) ||
-             normalizedTscope?.startsWith(event.origin);
+             normalizedScope.startsWith(origin) ||
+             normalizedTscope?.startsWith(origin);
 
            return isOriginMatch;
-        })
+        }) || null
+    }
+
+    var applicationAllowsLoopback = function (application) {
+        var scope
+        var tscope
+        var guard = typeof MiniappLoopbackGuard !== 'undefined' ? MiniappLoopbackGuard : null
+
+        if (!application || !guard) return false
+
+        scope = application.scope || (application.manifest && application.manifest.scope) || ''
+        tscope = application.tscope || ''
+
+        return guard.isLoopbackUrl(scope ? self.normalizeScopeUrl(scope) : '') ||
+            guard.isLoopbackUrl(tscope ? self.normalizeScopeUrl(tscope) : '')
+    }
+
+    var miniappMayFetchUrl = function (application, url) {
+        var guard = typeof MiniappLoopbackGuard !== 'undefined' ? MiniappLoopbackGuard : null
+        var loopback = guard
+            ? guard.isLoopbackUrl(url)
+            : /(?:^|[\/.])localhost(?::|\/|$)|127(?:\.\d{1,3}){3}|\[::1\]|::1/i.test(String(url || ''))
+
+        if (!loopback) return true
+
+        return applicationAllowsLoopback(application)
+    }
+
+    var listener = function (event) {
+        var application = findApplicationByOrigin(event.origin)
         
         if (!application) return
 
@@ -2205,6 +2244,41 @@ var BastyonApps = function (app) {
         }
     };
 
+    var setPublishedHash = function (appId, hash) {
+        if (!appId || !hash) return;
+
+        if (installed[appId]) {
+            installed[appId].hash = hash;
+        }
+
+        if (localdata[appId] && localdata[appId].data) {
+            localdata[appId].data.hash = hash;
+            savelocaldata();
+        }
+    };
+
+    var hydratePublishedApp = async function (application) {
+        if (!application) return application;
+
+        var id = application.id || (application.manifest && application.manifest.id);
+        if (!id || application.hash || loadAppFromLocalhost(id)) {
+            return application;
+        }
+
+        try {
+            var chainApp = await app.platform.sdk.miniapps.getbyid(id);
+
+            if (chainApp && chainApp.hash) {
+                application.hash = chainApp.hash;
+                if (!application.name && chainApp.name) application.name = chainApp.name;
+                if (!application.address && chainApp.address) application.address = chainApp.address;
+                setPublishedHash(id, chainApp.hash);
+            }
+        } catch (e) {}
+
+        return application;
+    };
+
 
 
     var setlocaldata = function (data) {        
@@ -2263,6 +2337,17 @@ var BastyonApps = function (app) {
         if (event.data && event.data.type === 'FETCH_REQUEST') {
             var requestId = event.data.requestId
             var request = event.data.request
+            var application = findApplicationByOrigin(event.origin)
+
+            if (!application || !request || !miniappMayFetchUrl(application, request.url)) {
+                event.source.postMessage({
+                    type: 'FETCH_RESPONSE',
+                    requestId: requestId,
+                    success: false,
+                    error: 'network'
+                }, '*')
+                return
+            }
 
             AssetTransport.fetch({
                 url: request.url,
@@ -2511,20 +2596,22 @@ var BastyonApps = function (app) {
             
 
             if (installed[id]) {
-                return Promise.resolve({
-                    application: installed[id],
-                    appdata: localdata[id] || {}
+                return hydratePublishedApp(installed[id]).then(function (application) {
+                    return {
+                        application: application,
+                        appdata: localdata[id] || {}
+                    }
                 })
             }
 
             if (installing[id]) {
                 return installing[id].promise.then(() => {
-
-                    return Promise.resolve({
-                        application: installed[id],
+                    return hydratePublishedApp(installed[id])
+                }).then(function (application) {
+                    return {
+                        application: application,
                         appdata: localdata[id] || {}
-                    })
-
+                    }
                 }).catch(e => {
                     return Promise.reject(e)
                 })
@@ -2978,6 +3065,8 @@ var BastyonApps = function (app) {
     self.install = install
     self.remove = remove
     self.removeAppFromLocalhost = removeAppFromLocalhost
+    self.setPublishedHash = setPublishedHash
+    self.hydratePublishedApp = hydratePublishedApp
     self.getTorHint = getTorHint
     self.setTorHint = setTorHint
     self.clearTorHint = clearTorHint

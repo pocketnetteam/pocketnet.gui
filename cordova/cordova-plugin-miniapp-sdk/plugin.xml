@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin id="cordova-plugin-miniapp-sdk" version="1.0.0" xmlns="http://apache.org/cordova/ns/plugins/1.0" xmlns:android="http://schemas.android.com/apk/res/android">
+    <name>MiniappSdk</name>
+    <description>Serve the packaged miniapp SDK when official CDN URLs are requested.</description>
+    <license>Apache-2.0</license>
+
+    <platform name="android">
+        <config-file parent="/*" target="res/xml/config.xml">
+            <feature name="MiniappSdk">
+                <param name="android-package" value="com.bastyon.miniapp.sdk.MiniappSdkPlugin" />
+                <param name="onload" value="true" />
+            </feature>
+        </config-file>
+        <framework src="androidx.webkit:webkit:1.8.0" />
+        <source-file src="src/android/MiniappSdkPlugin.java" target-dir="src/com/bastyon/miniapp/sdk" />
+        <source-file src="src/android/MiniappSdkMatcher.java" target-dir="src/com/bastyon/miniapp/sdk" />
+        <source-file src="src/android/MiniappSdkWebViewClient.java" target-dir="src/com/bastyon/miniapp/sdk" />
+    </platform>
+
+    <platform name="ios">
+        <config-file parent="/*" target="config.xml">
+            <feature name="MiniappSdk">
+                <param name="ios-package" value="MiniappSdkPlugin" />
+                <param name="onload" value="true" />
+            </feature>
+        </config-file>
+        <framework src="WebKit.framework" />
+        <header-file src="src/ios/MiniappSdkPlugin.h" />
+        <source-file src="src/ios/MiniappSdkPlugin.m" />
+    </platform>
+</plugin>

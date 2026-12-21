@@ -134,6 +134,7 @@ __map =  {
 		{path : "js/vendor/hex-captcha/js/captcha.js", babelify : true},
 		{path : "js/image-uploader.js", babelify : true},
 		{path : "js/peertube.js", babelify : true},
+		"js/lib/apps/loopback-guard.js",
 		{path : "js/lib/apps/index.js", babelify : true},
 		{path : "js/lib/external/index.min.js"},
 		{path : "js/pinlock.js", babelify : true},

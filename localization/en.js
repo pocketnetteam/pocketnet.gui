@@ -3199,6 +3199,11 @@ _l.miniApp_editDescriptionScope = "If you change the scope (domain), make sure t
 _l.miniApp_editDescriptionId = "Changing the id effectively creates a new mini-application, so it's generally best not to change the id if you're simply updating an existing one.";
 _l.miniApp_editDescriptionOutro = "After making the necessary changes, don't forget to click Save so that the updated information takes effect.";
 _l.miniApp_tagsEditInstruction = "You can add or remove tags.";
+_l.miniApp_manageTitle = "Application management";
+_l.miniApp_statusDevelopment = "In development";
+_l.miniApp_statusPublished = "Published";
+_l.miniApp_versionLabel = "Version";
+_l.miniApp_descriptionLabel = "Description";
 _l.miniApp_fieldsLockedInfo = "The ID, name, and scope of your application cannot be changed after creation.";
 
 

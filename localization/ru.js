@@ -3010,6 +3010,11 @@ _l.miniApp_editDescriptionScope = "Если вы меняете scope (доме�
 _l.miniApp_editDescriptionId = "При изменении id фактически создаётся новое мини-приложение, поэтому обычно id лучше не трогать, если вы просто обновляете уже существующее приложение.";
 _l.miniApp_editDescriptionOutro = "После внесения необходимых изменений не забудьте нажать Сохранить, чтобы обновлённая информация вступила в силу.";
 _l.miniApp_tagsEditInstruction = "Вы можете добавить или удалить теги.";
+_l.miniApp_manageTitle = "Управление приложением";
+_l.miniApp_statusDevelopment = "В разработке";
+_l.miniApp_statusPublished = "Опубликовано";
+_l.miniApp_versionLabel = "Версия";
+_l.miniApp_descriptionLabel = "Описание";
 
 
 

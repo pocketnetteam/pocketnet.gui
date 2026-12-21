@@ -1,0 +1,13 @@
+{
+  "name": "cordova-plugin-miniapp-sdk",
+  "version": "1.0.0",
+  "description": "Serve the packaged Bastyon miniapp SDK for official CDN URLs inside the Cordova WebView.",
+  "cordova": {
+    "id": "cordova-plugin-miniapp-sdk",
+    "platforms": [
+      "android",
+      "ios"
+    ]
+  },
+  "license": "Apache-2.0"
+}

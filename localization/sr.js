@@ -3199,6 +3199,11 @@ _l.miniApp_editDescriptionScope = "Ако промените опсег (дом�
 _l.miniApp_editDescriptionId = "Промена ИД-а ефикасно креира нову мини-апликацију, тако да је генерално најбоље не мењати ИД ако само ажурирате постојећу.";
 _l.miniApp_editDescriptionOutro = "Након што направите потребне измене, не заборавите да кликнете на Сачувај како би ажуриране информације ступиле на снагу.";
 _l.miniApp_tagsEditInstruction = "Можете додати или уклонити ознаке.";
+_l.miniApp_manageTitle = "Управљање апликацијом";
+_l.miniApp_statusDevelopment = "У развоју";
+_l.miniApp_statusPublished = "Објављено";
+_l.miniApp_versionLabel = "Верзија";
+_l.miniApp_descriptionLabel = "Опис";
 _l.miniApp_fieldsLockedInfo = "ИД, назив и опсег ваше апликације не могу се променити након креирања.";
 
 

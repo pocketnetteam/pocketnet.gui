@@ -435,8 +435,12 @@ var Proxy = function (settings, manage, test, logger, reverseproxy) {
 			return wallet.init()
 		},
 
-		addqueue: function (key, address, ip, amount) {
-			return wallet.kit.addqueue(key, address, ip, amount)
+		addqueue: function (key, address, ip, amount, message) {
+			return wallet.kit.addqueue(key, address, ip, amount, message)
+		},
+
+		enqueue: function (key, items, message) {
+			return wallet.kit.enqueue(key, items, message)
 		},
 
 		destroy: function () {
@@ -2618,6 +2622,30 @@ var Proxy = function (settings, manage, test, logger, reverseproxy) {
 						.then((r) => {
 							return Promise.resolve({
 								data: 'done',
+							});
+						})
+						.catch((e) => {
+							return Promise.reject(e);
+						});
+				},
+			},
+
+			// Admin mass enqueue for monetization rewards (per-item amounts + optional OP_RETURN message).
+			enqueue: {
+				path: '/wallet/enqueue',
+				authorization: 'signature',
+
+				action: function ({ A, key, items, message }) {
+
+					if (!A) return Promise.reject('admin');
+
+					key = key || 'monetization';
+					if (key !== 'monetization') return Promise.reject('key');
+
+					return self.wallet.enqueue(key, items, message || 'a:monetization')
+						.then((r) => {
+							return Promise.resolve({
+								data: r,
 							});
 						})
 						.catch((e) => {
