@@ -82,6 +82,7 @@ console.log(args)
 
 var tpls = [
 	'embedVideo.php', 
+	'embedVideo.html',
 	'index_el.html', 
 	'index.html', 
 	'index.php', 

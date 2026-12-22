@@ -335,6 +335,14 @@ var defaultSettings = {
 				amount : 0.0002,
 				outs : 10,
 				check : 'ipAndUniqAddress'
+			},
+
+			// Mass rewards (admin enqueue). amount 0 → per-item amount from queue; outs 1 → one P2PKH per recipient; no ip/uniq checks.
+			monetization : {
+				privatekey : "",
+				amount : 0,
+				outs : 1,
+				check : ""
 			}
 		}
 	},
@@ -478,6 +486,17 @@ var state = {
 		var cds = cloneDeep(defaultSettings)
 
         deepExtend(cds, _settings)
+
+		// Ensure wallet address keys added in newer defaults exist on older NeDB settings.
+		if (defaultSettings.wallet && defaultSettings.wallet.addresses) {
+			if (!cds.wallet) cds.wallet = {}
+			if (!cds.wallet.addresses) cds.wallet.addresses = {}
+			_.each(defaultSettings.wallet.addresses, function (def, key) {
+				if (!cds.wallet.addresses[key]) {
+					cds.wallet.addresses[key] = cloneDeep(def)
+				}
+			})
+		}
 
 		return cds
 	},

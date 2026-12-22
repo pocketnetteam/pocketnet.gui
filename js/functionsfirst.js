@@ -325,16 +325,17 @@ edjsHTMLCnt = function (a, app) {
 			if (app.thislink(t.link)) {
 				return '<div class="article_this_embed" href="' + _.escape(t.link) + '"></div>'
 			}
-			else {
 
-				var img = ''
-
-				if (deep(t, 'meta.image.url'))
-					img = '<div class="article_link_custom_image"><div class="img" image="' + _.escape(deep(t, 'meta.image.url')) + '"></div></div>'
-
-				return ('<a href="' + _.escape(t.link) + '" donottrust="true"><div class="article_link_custom">' + _.escape(img) + '<div class="article_link_custom_content"><div class="article_link_custom_title">' + _.escape(deep(t, 'meta.title') || url.host || 'Undefined Link') + '</div><div class="article_link_custom_description">' + _.escape(deep(t, 'meta.description') || '') + '</div><div class="article_link_custom_href">' + _.escape(t.link) + '</div></div></div></a>')
+			if (!isSafeHttpUrl(t.link)) {
+				return this.error('link', e)
 			}
 
+			var img = ''
+
+			if (deep(t, 'meta.image.url'))
+				img = '<div class="article_link_custom_image"><div class="img" image="' + _.escape(deep(t, 'meta.image.url')) + '"></div></div>'
+
+			return ('<a href="' + _.escape(t.link) + '" donottrust="true"><div class="article_link_custom">' + img + '<div class="article_link_custom_content"><div class="article_link_custom_title">' + _.escape(deep(t, 'meta.title') || url.host || 'Undefined Link') + '</div><div class="article_link_custom_description">' + _.escape(deep(t, 'meta.description') || '') + '</div><div class="article_link_custom_href">' + _.escape(t.link) + '</div></div></div></a>')
 
 		},
 
@@ -1050,13 +1051,25 @@ formatInternalLinkHref = function(value = ''){
 	return value
 }
 
+isSafeHttpUrl = function (link) {
+	if (!link || typeof link !== 'string') return false
+
+	try {
+		var u = new URL(link.trim())
+		return u.protocol === 'http:' || u.protocol === 'https:'
+	}
+	catch (e) {
+		return false
+	}
+}
+
 thislink = function (_url = '') {
 
     _url = _url.toLowerCase()
 
     var host = ((window.testpocketnet ? (window.project_config || {}).turl : (window.project_config || {}).url))
 
-    if (_url.indexOf("/embedvideo.php") > -1 || _url.indexOf("/docs") > -1 || _url.indexOf("/blockexplorer") > -1) {
+    if (_url.indexOf("/embedvideo.php") > -1 || _url.indexOf("/embedvideo.html") > -1 || _url.indexOf("/docs") > -1 || _url.indexOf("/blockexplorer") > -1) {
         return false;
     }
 

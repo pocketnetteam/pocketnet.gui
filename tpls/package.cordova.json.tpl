@@ -75,6 +75,7 @@
         "cordova-plugin-x-socialsharing": "^6.0.4",
         "cordova-plugin-file-opener2":"^4.0.0",
         "cordova-plugin-deeplinks": "file:cordova-plugin-deeplinks",
+        "cordova-plugin-miniapp-sdk": "file:cordova-plugin-miniapp-sdk",
 
         <% if(!store) {%>
             "cordova-plugin-apkupdater": "~4.0.0",
@@ -140,6 +141,7 @@
             "cordova-plugin-camera-preview": {},
             "cordova-plugin-webview-checker": {},
             "cordova-plugin-pip": {},
+            "cordova-plugin-miniapp-sdk": {},
             "cordova-plugin-android-packagemanager": {},
             "cordova-plugin-android-permissions": {},
             "cordova-plugin-navigationbar-color": {},
