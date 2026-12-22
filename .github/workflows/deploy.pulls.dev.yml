@@ -269,7 +269,7 @@ jobs:
       - name: Install Node.js, NPM and Yarn
         uses: actions/setup-node@v3
         with:
-          node-version: 20
+          node-version: 22
       - name: Install Cordova
         run: |
           npm i -g cordova@10
@@ -332,7 +332,7 @@ jobs:
       - name: Install Node.js, NPM and Yarn
         uses: actions/setup-node@v3
         with:
-          node-version: 20
+          node-version: 22
       - name: Install Cordova
         run: |
           npm i -g cordova@10
