@@ -599,6 +599,8 @@ if (true) {
 
 var undefined;
 
+var $Object = __webpack_require__("a284");
+
 var $Error = __webpack_require__("a645");
 var $EvalError = __webpack_require__("417f");
 var $RangeError = __webpack_require__("dc99");
@@ -606,6 +608,14 @@ var $ReferenceError = __webpack_require__("1409");
 var $SyntaxError = __webpack_require__("67ee");
 var $TypeError = __webpack_require__("0d25");
 var $URIError = __webpack_require__("67d9");
+
+var abs = __webpack_require__("17aa");
+var floor = __webpack_require__("6591");
+var max = __webpack_require__("e050");
+var min = __webpack_require__("ab2b");
+var pow = __webpack_require__("59eb");
+var round = __webpack_require__("c3ae");
+var sign = __webpack_require__("8ca0");
 
 var $Function = Function;
 
@@ -616,14 +626,8 @@ var getEvalledConstructor = function (expressionSyntax) {
 	} catch (e) {}
 };
 
-var $gOPD = Object.getOwnPropertyDescriptor;
-if ($gOPD) {
-	try {
-		$gOPD({}, '');
-	} catch (e) {
-		$gOPD = null; // this is IE 8, which has a broken gOPD
-	}
-}
+var $gOPD = __webpack_require__("2aa9");
+var $defineProperty = __webpack_require__("71c9");
 
 var throwTypeError = function () {
 	throw new $TypeError();
@@ -646,13 +650,13 @@ var ThrowTypeError = $gOPD
 	: throwTypeError;
 
 var hasSymbols = __webpack_require__("5156")();
-var hasProto = __webpack_require__("0a36")();
 
-var getProto = Object.getPrototypeOf || (
-	hasProto
-		? function (x) { return x.__proto__; } // eslint-disable-line no-proto
-		: null
-);
+var getProto = __webpack_require__("833a");
+var $ObjectGPO = __webpack_require__("17bc");
+var $ReflectGPO = __webpack_require__("f2e1");
+
+var $apply = __webpack_require__("e16f");
+var $call = __webpack_require__("926d");
 
 var needsEval = {};
 
@@ -683,6 +687,7 @@ var INTRINSICS = {
 	'%Error%': $Error,
 	'%eval%': eval, // eslint-disable-line no-eval
 	'%EvalError%': $EvalError,
+	'%Float16Array%': typeof Float16Array === 'undefined' ? undefined : Float16Array,
 	'%Float32Array%': typeof Float32Array === 'undefined' ? undefined : Float32Array,
 	'%Float64Array%': typeof Float64Array === 'undefined' ? undefined : Float64Array,
 	'%FinalizationRegistry%': typeof FinalizationRegistry === 'undefined' ? undefined : FinalizationRegistry,
@@ -699,7 +704,8 @@ var INTRINSICS = {
 	'%MapIteratorPrototype%': typeof Map === 'undefined' || !hasSymbols || !getProto ? undefined : getProto(new Map()[Symbol.iterator]()),
 	'%Math%': Math,
 	'%Number%': Number,
-	'%Object%': Object,
+	'%Object%': $Object,
+	'%Object.getOwnPropertyDescriptor%': $gOPD,
 	'%parseFloat%': parseFloat,
 	'%parseInt%': parseInt,
 	'%Promise%': typeof Promise === 'undefined' ? undefined : Promise,
@@ -725,7 +731,20 @@ var INTRINSICS = {
 	'%URIError%': $URIError,
 	'%WeakMap%': typeof WeakMap === 'undefined' ? undefined : WeakMap,
 	'%WeakRef%': typeof WeakRef === 'undefined' ? undefined : WeakRef,
-	'%WeakSet%': typeof WeakSet === 'undefined' ? undefined : WeakSet
+	'%WeakSet%': typeof WeakSet === 'undefined' ? undefined : WeakSet,
+
+	'%Function.prototype.call%': $call,
+	'%Function.prototype.apply%': $apply,
+	'%Object.defineProperty%': $defineProperty,
+	'%Object.getPrototypeOf%': $ObjectGPO,
+	'%Math.abs%': abs,
+	'%Math.floor%': floor,
+	'%Math.max%': max,
+	'%Math.min%': min,
+	'%Math.pow%': pow,
+	'%Math.round%': round,
+	'%Math.sign%': sign,
+	'%Reflect.getPrototypeOf%': $ReflectGPO
 };
 
 if (getProto) {
@@ -820,11 +839,11 @@ var LEGACY_ALIASES = {
 
 var bind = __webpack_require__("0f7c");
 var hasOwn = __webpack_require__("9671");
-var $concat = bind.call(Function.call, Array.prototype.concat);
-var $spliceApply = bind.call(Function.apply, Array.prototype.splice);
-var $replace = bind.call(Function.call, String.prototype.replace);
-var $strSlice = bind.call(Function.call, String.prototype.slice);
-var $exec = bind.call(Function.call, RegExp.prototype.exec);
+var $concat = bind.call($call, Array.prototype.concat);
+var $spliceApply = bind.call($apply, Array.prototype.splice);
+var $replace = bind.call($call, String.prototype.replace);
+var $strSlice = bind.call($call, String.prototype.slice);
+var $exec = bind.call($call, RegExp.prototype.exec);
 
 /* adapted from https://github.com/lodash/lodash/blob/4.17.15/dist/lodash.js#L6735-L6744 */
 var rePropName = /[^%.[\]]+|\[(?:(-?\d+(?:\.\d+)?)|(["'])((?:(?!\2)[^\\]|\\.)*?)\2)\]|(?=(?:\.|\[\])(?:\.|\[\]|%$))/g;
@@ -5289,29 +5308,6 @@ module.exports = Axios;
 
 /***/ }),
 
-/***/ "0a36":
-/***/ (function(module, exports, __webpack_require__) {
-
-"use strict";
-
-
-var test = {
-	__proto__: null,
-	foo: {}
-};
-
-var $Object = Object;
-
-/** @type {import('.')} */
-module.exports = function hasProto() {
-	// @ts-expect-error: TS errors on an inherited property for some reason
-	return { __proto__: test }.foo === test.foo
-		&& !(test instanceof $Object);
-};
-
-
-/***/ }),
-
 /***/ "0a3f":
 /***/ (function(module, exports, __webpack_require__) {
 
@@ -6850,11 +6846,13 @@ module.exports = typeof documentAll == 'undefined' && documentAll !== undefined 
 "use strict";
 
 
+/** @type {import('./shams')} */
 /* eslint complexity: [2, 18], max-statements: [2, 33] */
 module.exports = function hasSymbols() {
 	if (typeof Symbol !== 'function' || typeof Object.getOwnPropertySymbols !== 'function') { return false; }
 	if (typeof Symbol.iterator === 'symbol') { return true; }
 
+	/** @type {{ [k in symbol]?: unknown }} */
 	var obj = {};
 	var sym = Symbol('test');
 	var symObj = Object(sym);
@@ -6873,7 +6871,7 @@ module.exports = function hasSymbols() {
 
 	var symVal = 42;
 	obj[sym] = symVal;
-	for (sym in obj) { return false; } // eslint-disable-line no-restricted-syntax, no-unreachable-loop
+	for (var _ in obj) { return false; } // eslint-disable-line no-restricted-syntax, no-unreachable-loop
 	if (typeof Object.keys === 'function' && Object.keys(obj).length !== 0) { return false; }
 
 	if (typeof Object.getOwnPropertyNames === 'function' && Object.getOwnPropertyNames(obj).length !== 0) { return false; }
@@ -6884,7 +6882,8 @@ module.exports = function hasSymbols() {
 	if (!Object.prototype.propertyIsEnumerable.call(obj, sym)) { return false; }
 
 	if (typeof Object.getOwnPropertyDescriptor === 'function') {
-		var descriptor = Object.getOwnPropertyDescriptor(obj, sym);
+		// eslint-disable-next-line no-extra-parens
+		var descriptor = /** @type {PropertyDescriptor} */ (Object.getOwnPropertyDescriptor(obj, sym));
 		if (descriptor.value !== symVal || descriptor.enumerable !== true) { return false; }
 	}
 
@@ -6918,6 +6917,32 @@ exports = ___CSS_LOADER_API_IMPORT___(false);
 exports.push([module.i, ".default .preloader span[data-v-64c94140]:nth-child(2){animation:circle2-64c94140 1.5s infinite;transition-timing-function:ease-in-out;transform:translateX(1px);transform:scale(1.3);transform:translateY(1px)}.default .preloader span[data-v-64c94140]:first-child{animation:circle1-64c94140 1.5s infinite;transition-timing-function:ease-in-out;transform:translateX(1px) translateY(1px) scale(.7)}.default .preloader span[data-v-64c94140]:nth-child(3){animation:circle3-64c94140 1.5s infinite;transition-timing-function:ease-in-out;transform:translateX(1px);transform:scale(.7);transform:translateY(1px)}.spinner-eff.spinner-eff-3 .circle[data-v-64c94140]{border-radius:100px;position:absolute;left:0;right:0;margin:auto;transform:scale(1);transform-origin:center center}.spinner-eff.spinner-eff-3 .circle-1[data-v-64c94140]{width:100%;height:100%;background-color:#000;top:0;animation:pulse-64c94140 1.6s linear 0s infinite}.spinner-eff.spinner-eff-3 .circle-2[data-v-64c94140]{width:66.6%;height:66.6%;background-color:rgba(4,31,104,.4);top:16.5%;animation:pulse-2-64c94140 1.6s linear 0s infinite}.spinner-eff.spinner-eff-3 .circle-3[data-v-64c94140]{width:33.3%;height:33.3%;background-color:rgba(0,70,128,.6);top:33.3%}@keyframes circle1-64c94140{0%{transform:translateY(5px) translateX(0) scale(1.3)}50%{transform:translateY(0) translateX(23px) scale(2);background-color:#041f68}to{transform:translateY(5px) translateX(0) scale(1.3)}}@keyframes circle2-64c94140{0%{transform:translateY(10px) translateX(0) scale(1.3);background-color:transparent}50%{transform:translateY(17px) translateX(0) scale(2);background-color:#041f68}to{transform:translateY(10px) translateX(0) scale(1.3);background-color:transparent}}@keyframes circle3-64c94140{0%{transform:translateY(5px) translateX(0) scale(1.3)}50%{transform:translateY(0) translateX(-23px) scale(2);background-color:#041f68}to{transform:translateY(5px) translateX(0) scale(1.3)}}@keyframes pulse-64c94140{0%{transform:scale(0)}50%{transform:scale(1.3);opacity:0}to{transform:scale(1.3);opacity:0}}@keyframes pulse-2-64c94140{0%{transform:scale(0)}to{transform:scale(1.3);opacity:0}}", ""]);
 // Exports
 module.exports = exports;
+
+
+/***/ }),
+
+/***/ "17aa":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+/** @type {import('./abs')} */
+module.exports = Math.abs;
+
+
+/***/ }),
+
+/***/ "17bc":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+var $Object = __webpack_require__("a284");
+
+/** @type {import('./Object.getPrototypeOf')} */
+module.exports = $Object.getPrototypeOf || null;
 
 
 /***/ }),
@@ -15627,9 +15652,8 @@ _babel_runtime_helpers_defineProperty__WEBPACK_IMPORTED_MODULE_1___default()(Aut
 "use strict";
 
 
-var GetIntrinsic = __webpack_require__("00ce");
-
-var $gOPD = GetIntrinsic('%Object.getOwnPropertyDescriptor%', true);
+/** @type {import('.')} */
+var $gOPD = __webpack_require__("6c3d");
 
 if ($gOPD) {
 	try {
@@ -34418,6 +34442,24 @@ function stringifyRecipientList(recipients) {
 
 /***/ }),
 
+/***/ "3b6a":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+var bind = __webpack_require__("0f7c");
+
+var $apply = __webpack_require__("e16f");
+var $call = __webpack_require__("926d");
+var $reflectApply = __webpack_require__("6b3f");
+
+/** @type {import('./actualApply')} */
+module.exports = $reflectApply || bind.call($call, $apply);
+
+
+/***/ }),
+
 /***/ "3ba7":
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
@@ -46081,6 +46123,7 @@ Object.defineProperty(exports, "__esModule", {
 var origSymbol = typeof Symbol !== 'undefined' && Symbol;
 var hasSymbolSham = __webpack_require__("1696");
 
+/** @type {import('.')} */
 module.exports = function hasNativeSymbols() {
 	if (typeof origSymbol !== 'function') { return false; }
 	if (typeof Symbol !== 'function') { return false; }
@@ -46994,6 +47037,18 @@ exports = ___CSS_LOADER_API_IMPORT___(false);
 exports.push([module.i, ".outer-div[data-v-7da73fce]{line-height:inherit;border-radius:50%}.dropDownIcon[data-v-7da73fce]{width:35px;height:35px;line-height:35px}.dropDownIcon i[data-v-7da73fce]{line-height:35px!important}.menuwrapper[data-v-7da73fce]{padding-left:1em;padding-right:1em;padding-bottom:1em;position:absolute;z-index:100;bottom:0;left:0;right:0}.menuwrapper[data-v-7da73fce] .items{max-height:500px;overflow-y:auto;border-radius:3px;padding-left:.5em;padding-right:.5em;padding-bottom:.5em}.dropdown[data-v-7da73fce]{z-index:10000;position:absolute;width:100%;right:0;height:auto;color:rgb(var(--text-color));transition:.3s;bottom:-100em;top:100em}.dropdown .backgr[data-v-7da73fce]{background:rgba(var(--background-total-theme),.15);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);position:fixed;z-index:100;left:0;right:0;top:0;bottom:0;opacity:0;transition:.3s}.dropdown.visible[data-v-7da73fce]{bottom:0;top:0}.dropdown.visible .backgr[data-v-7da73fce]{opacity:1}.dropdown[data-v-7da73fce] .contentWrapper{margin-top:.25em;border-radius:10px;overflow:hidden}.dropdown .contentWrapper[data-v-7da73fce],.dropdown[data-v-7da73fce] .contentWrapper{border-top:1px solid rgba(var(--neutral-grad-1),.5);box-shadow:0 5px 7px -5px rgba(var(--color-shadow-base),.7)}.dropdown .cancelWrapper .menu-item[data-v-7da73fce]{margin-top:0;box-shadow:none;color:rgb(var(--neutral-grad-3));box-shadow:0 5px 5px -3px rgba(var(--color-shadow-base),.4)}.dropdown .menu-item[data-v-7da73fce]{padding:.5em;background:rgb(var(--background-total-theme));color:rgb(var(--neutral-grad-3));line-height:44px;margin-top:.25em;display:flex;border-radius:10px;box-shadow:0 5px 7px -5px rgba(var(--color-shadow-base),.7)}.dropdown .menu-item .title[data-v-7da73fce]{flex-grow:2;padding-right:44px;text-align:center}.dropdown .menu-item .iconWrapper[data-v-7da73fce]{width:44px;text-align:center}.dropdown .blocker[data-v-7da73fce]{position:fixed;top:0;left:0;bottom:0;right:0;content:\" \"}.cancelWrapper[data-v-7da73fce]{border-radius:3px;padding-left:.5em;padding-right:.5em;color:rgb(var(--neutral-grad-3))}.small[data-v-7da73fce]{font-size:.85em}.outer-div.mobile .menuwrapper[data-v-7da73fce]{position:fixed}.outer-div.minimized[data-v-7da73fce]{position:static}.outer-div.minimized .backgr[data-v-7da73fce]{border-radius:4px;height:1000px;bottom:0;top:auto;background:transparent;position:absolute}.outer-div.minimized .dropdown[data-v-7da73fce]{z-index:10000;right:0}.outer-div.minimized .menuwrapper[data-v-7da73fce]{border-radius:4px;padding-top:.5em}.outer-div.minimized .menuwrapper[data-v-7da73fce] .menu-item{margin-top:.25em;border-radius:5px;background:rgba(var(--background-total-theme),.95)}", ""]);
 // Exports
 module.exports = exports;
+
+
+/***/ }),
+
+/***/ "59eb":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+/** @type {import('./pow')} */
+module.exports = Math.pow;
 
 
 /***/ }),
@@ -55934,6 +55989,15 @@ var es_typed_array_to_sorted = __webpack_require__("2834");
 // EXTERNAL MODULE: ./node_modules/core-js/modules/es.typed-array.with.js
 var es_typed_array_with = __webpack_require__("4ea1");
 
+// EXTERNAL MODULE: ./node_modules/core-js/modules/web.url-search-params.delete.js
+var web_url_search_params_delete = __webpack_require__("88a7");
+
+// EXTERNAL MODULE: ./node_modules/core-js/modules/web.url-search-params.has.js
+var web_url_search_params_has = __webpack_require__("271a");
+
+// EXTERNAL MODULE: ./node_modules/core-js/modules/web.url-search-params.size.js
+var web_url_search_params_size = __webpack_require__("5494");
+
 // CONCATENATED MODULE: ./src/application/mtrxkit.js
 
 
@@ -59500,6 +59564,9 @@ var SearchEngine = function (mtrx) {
 
 
 
+
+
+
 const sdk = __webpack_require__("c567");
 
 
@@ -59876,8 +59943,28 @@ class mtrx_MTRX {
       }
     });
   }
+  getMediaDownloadUrl(url) {
+    if (!url) return url;
+    try {
+      var mediaUrl = new URL(url);
+      var activeServerUrl = this.baseSdkUrl || this.baseUrl;
+      if (mediaUrl.hostname !== "matrix.pocketnet.app" || !mediaUrl.pathname.startsWith("/_matrix/media/") || !activeServerUrl) {
+        return url;
+      }
+      var activeServer = new URL(activeServerUrl);
+      if (!/^matrix(?:\.\d+)?\.pocketnet\.app$/i.test(activeServer.hostname)) {
+        return url;
+      }
+      mediaUrl.protocol = activeServer.protocol;
+      mediaUrl.host = activeServer.host;
+      return mediaUrl.toString();
+    } catch (e) {
+      return url;
+    }
+  }
   download(url) {
     if (!url) return Promise.reject("url _is_empty");
+    url = this.getMediaDownloadUrl(url);
 
     // Function to download the file
     var dlFile = () => {
@@ -68314,6 +68401,18 @@ module.exports = function bind(fn, thisArg) {
 
 /***/ }),
 
+/***/ "6591":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+/** @type {import('./floor')} */
+module.exports = Math.floor;
+
+
+/***/ }),
+
 /***/ "65b9":
 /***/ (function(module, exports, __webpack_require__) {
 
@@ -70351,6 +70450,18 @@ __webpack_require__.r(__webpack_exports__);
 
 /***/ }),
 
+/***/ "6b3f":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+/** @type {import('./reflectApply')} */
+module.exports = typeof Reflect !== 'undefined' && Reflect && Reflect.apply;
+
+
+/***/ }),
+
 /***/ "6b57":
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
@@ -70893,6 +71004,18 @@ function debuglog() {
   }
 }
 //# sourceMappingURL=scheduler.js.map
+
+/***/ }),
+
+/***/ "6c3d":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+/** @type {import('./gOPD')} */
+module.exports = Object.getOwnPropertyDescriptor;
+
 
 /***/ }),
 
@@ -73995,10 +74118,8 @@ module.exports = function ($this, dummy, Wrapper) {
 "use strict";
 
 
-var GetIntrinsic = __webpack_require__("00ce");
-
 /** @type {import('.')} */
-var $defineProperty = GetIntrinsic('%Object.defineProperty%', true) || false;
+var $defineProperty = Object.defineProperty || false;
 if ($defineProperty) {
 	try {
 		$defineProperty({}, 'a', { value: 1 });
@@ -79085,6 +79206,41 @@ module.exports = CancelToken;
 
 /***/ }),
 
+/***/ "833a":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+var reflectGetProto = __webpack_require__("f2e1");
+var originalGetProto = __webpack_require__("17bc");
+
+var getDunderProto = __webpack_require__("c3e0");
+
+/** @type {import('.')} */
+module.exports = reflectGetProto
+	? function getProto(O) {
+		// @ts-expect-error TS can't narrow inside a closure, for some reason
+		return reflectGetProto(O);
+	}
+	: originalGetProto
+		? function getProto(O) {
+			if (!O || (typeof O !== 'object' && typeof O !== 'function')) {
+				throw new TypeError('getProto: not an object');
+			}
+			// @ts-expect-error TS can't narrow inside a closure, for some reason
+			return originalGetProto(O);
+		}
+		: getDunderProto
+			? function getProto(O) {
+				// @ts-expect-error TS can't narrow inside a closure, for some reason
+				return getDunderProto(O);
+			}
+			: null;
+
+
+/***/ }),
+
 /***/ "8357":
 /***/ (function(module, exports, __webpack_require__) {
 
@@ -82579,6 +82735,20 @@ exports.M_POLL_END = M_POLL_END;
 
 /***/ }),
 
+/***/ "8c43":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+/** @type {import('./isNaN')} */
+module.exports = Number.isNaN || function isNaN(a) {
+	return a !== a;
+};
+
+
+/***/ }),
+
 /***/ "8c79":
 /***/ (function(module, exports, __webpack_require__) {
 
@@ -82589,6 +82759,25 @@ Object.defineProperty(exports, "__esModule", {
   value: true
 });
 //# sourceMappingURL=UploadFileAction.js.map
+
+/***/ }),
+
+/***/ "8ca0":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+var $isNaN = __webpack_require__("8c43");
+
+/** @type {import('./sign')} */
+module.exports = function sign(number) {
+	if ($isNaN(number) || number === 0) {
+		return number;
+	}
+	return number < 0 ? -1 : +1;
+};
+
 
 /***/ }),
 
@@ -85158,6 +85347,18 @@ var add = __webpack_require__("35d6").default
 module.exports.__inject__ = function (shadowRoot) {
   add("6462b42c", content, shadowRoot)
 };
+
+/***/ }),
+
+/***/ "926d":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+/** @type {import('./functionCall')} */
+module.exports = Function.prototype.call;
+
 
 /***/ }),
 
@@ -102169,6 +102370,18 @@ module.exports = {
 
 /***/ }),
 
+/***/ "a284":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+/** @type {import('.')} */
+module.exports = Object;
+
+
+/***/ }),
+
 /***/ "a2a7":
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
@@ -106022,6 +106235,18 @@ _babel_runtime_helpers_defineProperty__WEBPACK_IMPORTED_MODULE_1___default()(Ind
 _babel_runtime_helpers_defineProperty__WEBPACK_IMPORTED_MODULE_1___default()(IndexedDBCryptoStore, "STORE_BACKUP", "sessions_needing_backup");
 //# sourceMappingURL=indexeddb-crypto-store.js.map
 /* WEBPACK VAR INJECTION */}.call(this, __webpack_require__("c8ba")))
+
+/***/ }),
+
+/***/ "ab2b":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+/** @type {import('./min')} */
+module.exports = Math.min;
+
 
 /***/ }),
 
@@ -113510,9 +113735,9 @@ class MatrixClient extends _models_typed_event_emitter__WEBPACK_IMPORTED_MODULE_
         };*/
 
         var getStuns = () => {
-          var list = [["stun:relay1.expressturn.com:80", "stun:relay1.expressturn.com:443", "stun:relay1.expressturn.com:3478"], ["stun:relay2.expressturn.com:3478"], ["stun:relay3.expressturn.com:3478"], ["stun:relay4.expressturn.com:3478"], ["stun:relay5.expressturn.com:3478"], ["stun:relay6.expressturn.com:3478"], ["stun:relay7.expressturn.com:3478"], ["stun:relay8.expressturn.com:3478"], ["stun:relay9.expressturn.com:3478"], ["stun:relay10.expressturn.com:3478"], ["stun:relay11.expressturn.com:3478"], ["stun:relay12.expressturn.com:3478"], ["stun:relay13.expressturn.com:3478"], ["stun:relay14.expressturn.com:3478"], ["stun:relay15.expressturn.com:3478"], ["stun:relay16.expressturn.com:3478"], ["stun:relay17.expressturn.com:3478"], ["stun:global.expressturn.com:3478"], ["stun:stun.relay.metered.ca:80"]];
+          var list = ["relay1.expressturn.com:443", "relay2.expressturn.com:443", "relay3.expressturn.com:443", "relay1.expressturn.com:3478", "relay2.expressturn.com:3478", "relay4.expressturn.com:3478", "relay5.expressturn.com:3478", "relay6.expressturn.com:3478", "relay8.expressturn.com:3478", "relay1.expressturn.com:80", "stun.relay.metered.ca:80"];
           return list.map(server => ({
-            urls: server,
+            urls: ["stun:".concat(server)],
             username: "",
             credential: "",
             _type: 'stun'
@@ -123132,6 +123357,56 @@ function errorFromEvent(event) {
 
 /***/ }),
 
+/***/ "c3ae":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+/** @type {import('./round')} */
+module.exports = Math.round;
+
+
+/***/ }),
+
+/***/ "c3e0":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+var callBind = __webpack_require__("f9ae");
+var gOPD = __webpack_require__("2aa9");
+
+var hasProtoAccessor;
+try {
+	// eslint-disable-next-line no-extra-parens, no-proto
+	hasProtoAccessor = /** @type {{ __proto__?: typeof Array.prototype }} */ ([]).__proto__ === Array.prototype;
+} catch (e) {
+	if (!e || typeof e !== 'object' || !('code' in e) || e.code !== 'ERR_PROTO_ACCESS') {
+		throw e;
+	}
+}
+
+// eslint-disable-next-line no-extra-parens
+var desc = !!hasProtoAccessor && gOPD && gOPD(Object.prototype, /** @type {keyof typeof Object.prototype} */ ('__proto__'));
+
+var $Object = Object;
+var $getPrototypeOf = $Object.getPrototypeOf;
+
+/** @type {import('./get')} */
+module.exports = desc && typeof desc.get === 'function'
+	? callBind([desc.get])
+	: typeof $getPrototypeOf === 'function'
+		? /** @type {import('./get')} */ function getDunder(value) {
+			// eslint-disable-next-line eqeqeq
+			return $getPrototypeOf(value == null ? value : $Object(value));
+		}
+		: false;
+
+
+/***/ }),
+
 /***/ "c401":
 /***/ (function(module, exports, __webpack_require__) {
 
@@ -130795,7 +131070,7 @@ class MatrixCall extends _models_typed_event_emitter__WEBPACK_IMPORTED_MODULE_10
     var stuns = servers.filter(s => s._type === 'stun');
     var stunGlobals = servers.filter(s => s._type === 'stunGlobal');
     var pickTurn = seededShuffle(turns, seed).slice(0, Math.min(2, turns.length));
-    var pickStun = seededShuffle(stuns, seed + 1).slice(0, Math.min(2, stuns.length));
+    var pickStun = seededShuffle(stuns, seed + 1).slice(0, Math.min(1, stuns.length));
     var pickStunGlobal = seededShuffle(stunGlobals, seed + 2).slice(0, Math.min(1, stunGlobals.length));
     return [...pickTurn, ...pickStun, ...pickStunGlobal];
   }
@@ -134940,6 +135215,18 @@ exports.SimpleObservable = SimpleObservable;
 
 /***/ }),
 
+/***/ "e050":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+/** @type {import('./max')} */
+module.exports = Math.max;
+
+
+/***/ }),
+
 /***/ "e07b":
 /***/ (function(module, exports, __webpack_require__) {
 
@@ -135078,6 +135365,18 @@ module.exports = CORRECT_PROTOTYPE_GETTER ? $Object.getPrototypeOf : function (O
     return constructor.prototype;
   } return object instanceof $Object ? ObjectPrototype : null;
 };
+
+
+/***/ }),
+
+/***/ "e16f":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+/** @type {import('./functionApply')} */
+module.exports = Function.prototype.apply;
 
 
 /***/ }),
@@ -144695,6 +144994,18 @@ module.exports = function listToStyles (parentId, list) {
 
 /***/ }),
 
+/***/ "f2e1":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+/** @type {import('./Reflect.getPrototypeOf')} */
+module.exports = (typeof Reflect !== 'undefined' && Reflect.getPrototypeOf) || null;
+
+
+/***/ }),
+
 /***/ "f464":
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
@@ -145918,6 +146229,29 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _node_modules_vue_style_loader_index_js_ref_10_oneOf_1_0_node_modules_css_loader_dist_cjs_js_ref_10_oneOf_1_1_node_modules_vue_loader_lib_loaders_stylePostLoader_js_node_modules_postcss_loader_src_index_js_ref_10_oneOf_1_2_node_modules_postcss_loader_src_index_js_ref_10_oneOf_1_3_node_modules_sass_loader_dist_cjs_js_ref_10_oneOf_1_4_node_modules_cache_loader_dist_cjs_js_ref_1_0_node_modules_vue_loader_lib_index_js_vue_loader_options_index_vue_vue_type_style_index_0_id_f996b37e_prod_scoped_true_lang_sass__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__("1a95");
 /* harmony import */ var _node_modules_vue_style_loader_index_js_ref_10_oneOf_1_0_node_modules_css_loader_dist_cjs_js_ref_10_oneOf_1_1_node_modules_vue_loader_lib_loaders_stylePostLoader_js_node_modules_postcss_loader_src_index_js_ref_10_oneOf_1_2_node_modules_postcss_loader_src_index_js_ref_10_oneOf_1_3_node_modules_sass_loader_dist_cjs_js_ref_10_oneOf_1_4_node_modules_cache_loader_dist_cjs_js_ref_1_0_node_modules_vue_loader_lib_index_js_vue_loader_options_index_vue_vue_type_style_index_0_id_f996b37e_prod_scoped_true_lang_sass__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(_node_modules_vue_style_loader_index_js_ref_10_oneOf_1_0_node_modules_css_loader_dist_cjs_js_ref_10_oneOf_1_1_node_modules_vue_loader_lib_loaders_stylePostLoader_js_node_modules_postcss_loader_src_index_js_ref_10_oneOf_1_2_node_modules_postcss_loader_src_index_js_ref_10_oneOf_1_3_node_modules_sass_loader_dist_cjs_js_ref_10_oneOf_1_4_node_modules_cache_loader_dist_cjs_js_ref_1_0_node_modules_vue_loader_lib_index_js_vue_loader_options_index_vue_vue_type_style_index_0_id_f996b37e_prod_scoped_true_lang_sass__WEBPACK_IMPORTED_MODULE_0__);
 /* harmony reexport (unknown) */ for(var __WEBPACK_IMPORT_KEY__ in _node_modules_vue_style_loader_index_js_ref_10_oneOf_1_0_node_modules_css_loader_dist_cjs_js_ref_10_oneOf_1_1_node_modules_vue_loader_lib_loaders_stylePostLoader_js_node_modules_postcss_loader_src_index_js_ref_10_oneOf_1_2_node_modules_postcss_loader_src_index_js_ref_10_oneOf_1_3_node_modules_sass_loader_dist_cjs_js_ref_10_oneOf_1_4_node_modules_cache_loader_dist_cjs_js_ref_1_0_node_modules_vue_loader_lib_index_js_vue_loader_options_index_vue_vue_type_style_index_0_id_f996b37e_prod_scoped_true_lang_sass__WEBPACK_IMPORTED_MODULE_0__) if(["default"].indexOf(__WEBPACK_IMPORT_KEY__) < 0) (function(key) { __webpack_require__.d(__webpack_exports__, key, function() { return _node_modules_vue_style_loader_index_js_ref_10_oneOf_1_0_node_modules_css_loader_dist_cjs_js_ref_10_oneOf_1_1_node_modules_vue_loader_lib_loaders_stylePostLoader_js_node_modules_postcss_loader_src_index_js_ref_10_oneOf_1_2_node_modules_postcss_loader_src_index_js_ref_10_oneOf_1_3_node_modules_sass_loader_dist_cjs_js_ref_10_oneOf_1_4_node_modules_cache_loader_dist_cjs_js_ref_1_0_node_modules_vue_loader_lib_index_js_vue_loader_options_index_vue_vue_type_style_index_0_id_f996b37e_prod_scoped_true_lang_sass__WEBPACK_IMPORTED_MODULE_0__[key]; }) }(__WEBPACK_IMPORT_KEY__));
+
+
+/***/ }),
+
+/***/ "f9ae":
+/***/ (function(module, exports, __webpack_require__) {
+
+"use strict";
+
+
+var bind = __webpack_require__("0f7c");
+var $TypeError = __webpack_require__("0d25");
+
+var $call = __webpack_require__("926d");
+var $actualApply = __webpack_require__("3b6a");
+
+/** @type {(args: [Function, thisArg?: unknown, ...args: unknown[]]) => Function} TODO FIXME, find a way to use import('.') */
+module.exports = function callBindBasic(args) {
+	if (args.length < 1 || typeof args[0] !== 'function') {
+		throw new $TypeError('a function is required');
+	}
+	return $actualApply(bind, $call, args);
+};
 
 
 /***/ }),
