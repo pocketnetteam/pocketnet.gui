@@ -49,3 +49,24 @@ test('Cordova template installs the local miniapp SDK plugin', () => {
 	assert.ok(fs.existsSync(path.join(root, 'cordova/cordova-plugin-miniapp-sdk/src/android/MiniappSdkPlugin.java')))
 	assert.ok(fs.existsSync(path.join(root, 'cordova/cordova-plugin-miniapp-sdk/src/ios/MiniappSdkPlugin.m')))
 })
+
+test('Android miniapp SDK WebView client is a Cordova SystemWebViewClient', () => {
+	const client = fs.readFileSync(path.join(root, 'cordova/cordova-plugin-miniapp-sdk/src/android/MiniappSdkWebViewClient.java'), 'utf8')
+	const plugin = fs.readFileSync(path.join(root, 'cordova/cordova-plugin-miniapp-sdk/src/android/MiniappSdkPlugin.java'), 'utf8')
+
+	assert.ok(client.indexOf('extends SystemWebViewClient') !== -1)
+	assert.ok(plugin.indexOf('new MiniappSdkWebViewClient(systemEngine, cordova.getContext())') !== -1)
+	assert.ok(plugin.indexOf('instanceof SystemWebView') !== -1)
+	assert.ok(plugin.indexOf('WebViewCompat.getWebViewClient') === -1)
+	assert.ok(plugin.indexOf('SDK_INT < 26') !== -1)
+	assert.ok(plugin.indexOf('view.getWebViewClient()') !== -1)
+	assert.ok(client.indexOf('ServiceWorkerController.getInstance()') !== -1)
+	assert.ok(client.indexOf('setServiceWorkerClient') !== -1)
+})
+
+test('packaged miniapp SDK avoids syntax that old Android WebView cannot parse', () => {
+	const source = serve.readSdkSource()
+	assert.equal(source.indexOf('?.') === -1, true)
+	assert.equal(/\basync\b/.test(source), false)
+	assert.equal(/\bawait\b/.test(source), false)
+})

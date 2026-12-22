@@ -355,10 +355,10 @@ var BastyonSdk = function(settings = {}){
             const data = {
                 addressFrom, 
                 addressTo,
-                update: options?.update,
-                depth: options?.depth, 
-                opreturn: options?.opreturn,
-                confirmations: options?.confirmations,
+                update: options && options.update,
+                depth: options && options.depth,
+                opreturn: options && options.opreturn,
+                confirmations: options && options.confirmations,
             };
             return action('fromToTransactions', data)
         },
@@ -552,7 +552,7 @@ var BastyonSdk = function(settings = {}){
                 data.url = self.get.applink(data.path)
             }
 
-            const actionName = options?.shareOnBastyon ? 'shareOnBastyon' : 'share';
+            const actionName = options && options.shareOnBastyon ? 'shareOnBastyon' : 'share';
 
             return action(actionName, data)
         },
@@ -640,38 +640,39 @@ var BastyonSdk = function(settings = {}){
 
     let swRegistration = null
     
-    navigator.serviceWorker?.addEventListener('message', (event) => {
-      if (event.data.type === 'FETCH_REQUEST')
-        window.parent.postMessage(event.data, '*')
-    })
+    if (navigator.serviceWorker) {
+        navigator.serviceWorker.addEventListener('message', (event) => {
+          if (event.data.type === 'FETCH_REQUEST')
+            window.parent.postMessage(event.data, '*')
+        })
+    }
     
     window.addEventListener('message', (event) => {
-      if (event.data.type === 'FETCH_RESPONSE')
-        navigator.serviceWorker.controller?.postMessage(event.data)
+      if (event.data.type === 'FETCH_RESPONSE' && navigator.serviceWorker && navigator.serviceWorker.controller)
+        navigator.serviceWorker.controller.postMessage(event.data)
     })
     
     self.serviceWorker = {
-        register: async function() {
-          if (swRegistration) return swRegistration
-            
-            try {
-                const appinfo = await self.get.appinfo()
+        register: function() {
+          if (swRegistration) return Promise.resolve(swRegistration)
+
+            return self.get.appinfo().then(function(appinfo) {
                 if (!appinfo.alttransport) {
                     return null
                 }
-                
-                swRegistration = await navigator.serviceWorker.register('/miniapp-service-worker.js')
-                
-                return swRegistration
-                
-            } catch (error) {
+
+                return navigator.serviceWorker.register('/miniapp-service-worker.js').then(function(registration) {
+                    swRegistration = registration
+                    return swRegistration
+                })
+            }).catch(function(error) {
                 console.error('Service Worker registration failed:', error)
                 return null
-            }
+            })
         },
         
         isActive: function() {
-            return !!swRegistration?.active
+            return !!(swRegistration && swRegistration.active)
         },
         
         getStatus: function() {
@@ -679,22 +680,21 @@ var BastyonSdk = function(settings = {}){
                 supported: 'serviceWorker' in navigator,
                 registered: !!swRegistration,
                 active: this.isActive(),
-                scope: swRegistration?.scope,
-                scriptURL: swRegistration?.active?.scriptURL
+                scope: swRegistration && swRegistration.scope,
+                scriptURL: swRegistration && swRegistration.active && swRegistration.active.scriptURL
             }
         },
         
-        unregister: async function() {
+        unregister: function() {
             if (swRegistration) {
-                try {
-                    await swRegistration.unregister()
+                return swRegistration.unregister().then(function() {
                     swRegistration = null
                     return true
-                } catch (error) {
+                }).catch(function() {
                     return false
-                }
+                })
             }
-            return true
+            return Promise.resolve(true)
         }
     }
     

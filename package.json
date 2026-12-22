@@ -2,11 +2,11 @@
     "name": "pocketnet",
     "project": "Bastyon",
 
-    "version": "0.9.145",
+    "version": "0.9.146",
     "versionsuffix": "0",
-    "cordovaversion": "1.8.145",
+    "cordovaversion": "1.8.146",
 
-    "cordovaversioncode": "1801450",
+    "cordovaversioncode": "1801460",
 
 
     "description": "Bastyon desktop application",
