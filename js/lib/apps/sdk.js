@@ -610,6 +610,9 @@ var BastyonSdk = function(settings = {}){
 
         var srcNew = src;
 
+	    srcNew = srcNew.replace('peertube601.pocketnet.app', 'peertube602.pocketnet.app')
+
+
         self.project.archivedPeertubeServers.map(server => {
             if (srcNew.includes(server)) srcNew = srcNew.replace(server, 'peertube.archive.pocketnet.app');
         });

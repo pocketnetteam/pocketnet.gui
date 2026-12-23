@@ -10839,6 +10839,8 @@ replaceArchiveInImage = function(src) {
 
 	var srcNew = src;
 
+	srcNew = srcNew.replace('peertube601.pocketnet.app', 'peertube602.pocketnet.app')
+
 	window.project_config.archivedPeertubeServers.map(server => {
 		if (srcNew.includes(server)) srcNew = srcNew.replace(server, 'peertube.archive.pocketnet.app');
 	});
