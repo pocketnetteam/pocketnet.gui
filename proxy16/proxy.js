@@ -742,6 +742,7 @@ var Proxy = function (settings, manage, test, logger, reverseproxy) {
 	}
 
 	var trustpeertube = []
+	var peertubeServers = null
 
 	self.peertube = {
 		init: async function () {
@@ -772,7 +773,7 @@ var Proxy = function (settings, manage, test, logger, reverseproxy) {
 				return Object.values(list.swarms)
 					.filter(s => !!s.testnet === testnet)
 					.map(s => {
-						const serversList = [...s.list];
+						const serversList = s.list.map(server => ({...server}));
 
 						serversList.forEach(s => {
 							s.offline = !s.online
@@ -791,7 +792,7 @@ var Proxy = function (settings, manage, test, logger, reverseproxy) {
 									...list.archive[s.archived[0]],
 									archiveDouble: true,
 								});
-								serversList.push(list.archive[s.archived[1]]);
+								serversList.push({...list.archive[s.archived[1]]});
 							} else {
 								serversList.push({...list.archive[s.archived[0]], cantuploading : true});
 							}
@@ -810,7 +811,12 @@ var Proxy = function (settings, manage, test, logger, reverseproxy) {
 				console.error('No peertube servers list!');
 			}
 
+			peertubeServers = fileRead;
 			return toLegacyList(fileRead);
+		},
+
+		getServersList: function() {
+			return peertubeServers;
 		},
 
 		getArchivedServers: function() {
@@ -2046,6 +2052,7 @@ var Proxy = function (settings, manage, test, logger, reverseproxy) {
 				action: async () => ({
 					data: {
 						archivedPeertubeServers: self.peertube.getArchivedServers(),
+						peertubeServers: self.peertube.getServersList(),
 					}
 				}),
 			},

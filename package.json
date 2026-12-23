@@ -3,10 +3,10 @@
     "project": "Bastyon",
 
     "version": "0.9.146",
-    "versionsuffix": "0",
+    "versionsuffix": "1",
     "cordovaversion": "1.8.146",
 
-    "cordovaversioncode": "1801460",
+    "cordovaversioncode": "1801461",
 
 
     "description": "Bastyon desktop application",

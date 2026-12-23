@@ -3229,24 +3229,6 @@ module.exports = !!Object.getOwnPropertySymbols && !fails(function () {
 
 /***/ }),
 
-/***/ "069f":
-/***/ (function(module, exports, __webpack_require__) {
-
-// style-loader: Adds some css to the DOM by adding a <style> tag
-
-// load the styles
-var content = __webpack_require__("182b");
-if(content.__esModule) content = content.default;
-if(typeof content === 'string') content = [[module.i, content, '']];
-if(content.locals) module.exports = content.locals;
-// add CSS to Shadow Root
-var add = __webpack_require__("35d6").default
-module.exports.__inject__ = function (shadowRoot) {
-  add("94e6a93a", content, shadowRoot)
-};
-
-/***/ }),
-
 /***/ "06cb":
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
@@ -6943,26 +6925,6 @@ var $Object = __webpack_require__("a284");
 
 /** @type {import('./Object.getPrototypeOf')} */
 module.exports = $Object.getPrototypeOf || null;
-
-
-/***/ }),
-
-/***/ "182b":
-/***/ (function(module, exports, __webpack_require__) {
-
-// Imports
-var ___CSS_LOADER_API_IMPORT___ = __webpack_require__("24fb");
-var ___CSS_LOADER_AT_RULE_IMPORT_0___ = __webpack_require__("8db5");
-var ___CSS_LOADER_AT_RULE_IMPORT_1___ = __webpack_require__("78db");
-var ___CSS_LOADER_AT_RULE_IMPORT_2___ = __webpack_require__("c275");
-exports = ___CSS_LOADER_API_IMPORT___(false);
-exports.i(___CSS_LOADER_AT_RULE_IMPORT_0___);
-exports.i(___CSS_LOADER_AT_RULE_IMPORT_1___);
-exports.i(___CSS_LOADER_AT_RULE_IMPORT_2___);
-// Module
-exports.push([module.i, "", ""]);
-// Exports
-module.exports = exports;
 
 
 /***/ }),
@@ -18686,28 +18648,6 @@ var getUrl = function (data) {
     return links[0].href;
   }
 };
-/* forta.chat sends PKOIN transfers as JSON body instead of stx link */
-var parseTransfer = function (body) {
-  if (typeof body !== "string" || body.indexOf('"_transfer"') === -1) return null;
-  var data = null;
-  try {
-    data = JSON.parse(body);
-  } catch (e) {
-    return null;
-  }
-  if (!data || data._transfer !== true) return null;
-  if (typeof data.txId !== "string" || !/^[0-9a-f]{64}$/i.test(data.txId)) return null;
-  var amount = Number(data.amount);
-  return {
-    txId: data.txId,
-    amount: isFinite(amount) && amount > 0 ? amount : null,
-    from: typeof data.from === "string" ? data.from : "",
-    to: typeof data.to === "string" ? data.to : ""
-  };
-};
-var transferUrl = function (transfer) {
-  return "bastyon://i?stx=" + transfer.txId;
-};
 var getTxt = function (data) {
   return data.replace(/\b((?:[a-z][\w-]+:(?:\/{1,3}|[a-z0-9%])|www\d{0,3}[.]|[a-z0-9.\-]+[.][a-z]{2,4}\/)(?:[^\s()<>]+|\(([^\s()<>]+|(\([^\s()<>]+\)))*\))+(?:\(([^\s()<>]+|(\([^\s()<>]+\)))*\)|[^\s`!()\[\]{};:'".,<>?«»“”‘’]))/g, "");
 };
@@ -19445,8 +19385,6 @@ f.hexDecode = hexDecode;
 f.imgDimensions = imgDimensions;
 f.getUrl = getUrl;
 f.getTxt = getTxt;
-f.parseTransfer = parseTransfer;
-f.transferUrl = transferUrl;
 f.poketnetUrlParser = poketnetUrlParser;
 f.textFormatter = textFormatter;
 f.urlSeparator = urlSeparator;
@@ -47384,7 +47322,7 @@ var addStylesShadow = __webpack_require__("35d6");
 // EXTERNAL MODULE: ./node_modules/vue-loader/lib/runtime/componentNormalizer.js
 var componentNormalizer = __webpack_require__("2877");
 
-// CONCATENATED MODULE: ./node_modules/cache-loader/dist/cjs.js?{"cacheDirectory":"node_modules/.cache/vue-loader","cacheIdentifier":"4b981a10-vue-loader-template"}!./node_modules/cache-loader/dist/cjs.js??ref--13-0!./node_modules/babel-loader/lib!./node_modules/vue-loader/lib/loaders/templateLoader.js??ref--6!./node_modules/cache-loader/dist/cjs.js??ref--1-0!./node_modules/vue-loader/lib??vue-loader-options!./src/App.vue?vue&type=template&id=65694180&shadow
+// CONCATENATED MODULE: ./node_modules/cache-loader/dist/cjs.js?{"cacheDirectory":"node_modules/.cache/vue-loader","cacheIdentifier":"4b981a10-vue-loader-template"}!./node_modules/cache-loader/dist/cjs.js??ref--13-0!./node_modules/babel-loader/lib!./node_modules/vue-loader/lib/loaders/templateLoader.js??ref--6!./node_modules/cache-loader/dist/cjs.js??ref--1-0!./node_modules/vue-loader/lib??vue-loader-options!./src/App.vue?vue&type=template&id=7a27643c&shadow
 var render = function render() {
   var _vm = this,
     _c = _vm._self._c;
@@ -47587,7 +47525,7 @@ var render = function render() {
 };
 var staticRenderFns = [];
 
-// CONCATENATED MODULE: ./src/App.vue?vue&type=template&id=65694180&shadow
+// CONCATENATED MODULE: ./src/App.vue?vue&type=template&id=7a27643c&shadow
 
 // EXTERNAL MODULE: ./node_modules/core-js/modules/es.array.push.js
 var es_array_push = __webpack_require__("14d9");
@@ -48189,7 +48127,6 @@ var store = new vuex_esm["a" /* default */].Store({
     isCallsActive: null,
     readreciepts: {},
     ChatStatuses: {},
-    reactionsVersion: 0,
     share: null
     //share : {url : 'https://yandex.ru/'} //null
   },
@@ -48211,9 +48148,6 @@ var store = new vuex_esm["a" /* default */].Store({
     }
   },
   mutations: {
-    REACTIONS_UPDATED(state) {
-      state.reactionsVersion++;
-    },
     SET_CHAT_STATUSES(state, payload) {
       state.ChatStatuses = {
         ...state.ChatStatuses,
@@ -48780,9 +48714,6 @@ var store = new vuex_esm["a" /* default */].Store({
             return false;
           }
           if (e.event.type === "m.room.redaction") {
-            return false;
-          }
-          if (e.event.type === "m.reaction") {
             return false;
           }
           if (e.event.type === "m.room.callsEnabled") {
@@ -59566,7 +59497,6 @@ var SearchEngine = function (mtrx) {
 
 
 
-
 const sdk = __webpack_require__("c567");
 
 
@@ -59793,15 +59723,9 @@ class mtrx_MTRX {
           throw "Signup error, username is not available: " + e;
         }
       }
-
-      // v6 caches could hold events with a stale `decrypted: {}` written into
-      // the raw event, which rendered them empty forever; drop that cache
-      try {
-        window.indexedDB.deleteDatabase("matrix-js-sdk:matrix-js-sdk-v6:" + _this3.credentials.username);
-      } catch (e) {}
       var store = new sdk.IndexedDBStore({
         indexedDB: window.indexedDB,
-        dbName: "matrix-js-sdk-v7:" + _this3.credentials.username,
+        dbName: "matrix-js-sdk-v6:" + _this3.credentials.username,
         localStorage: window.localStorage
       });
       Object.assign(userClientData, {
@@ -60038,7 +59962,7 @@ class mtrx_MTRX {
       }
       if (message.event.type === "m.reaction") {
         this.core.store.dispatch("FETCH_EVENTS");
-        this.core.store.commit("REACTIONS_UPDATED");
+        this.core.store.commit("UPDATE_TIMESTAMP", Date.now());
         return;
       }
       if (message.getSender() !== userId) {
@@ -60046,13 +59970,6 @@ class mtrx_MTRX {
         if (message.event.content["m.relates_to"] && message.event.content["m.relates_to"]["rel_type"] == "m.replace") return false;
         if (m_chat && this.core.pcrypto.rooms[message.event.room_id]) this.core.notifier.event(message, m_chat);
       }
-    });
-
-    // A removed reaction arrives as a redaction; the SDK drops it from
-    // room.relations before emitting Room.redaction
-    this.client.on("Room.redaction", () => {
-      if (!this.chatsready) return;
-      this.core.store.commit("REACTIONS_UPDATED");
     });
     this.client.on("RoomMember.typing", (event, member) => {
       this.core.store.dispatch("TYPING_EVENT", member);
@@ -60115,7 +60032,7 @@ class mtrx_MTRX {
   deletePusher() {
     if (!window.cordova) return;
     var savedToken;
-    if (localStorage) savedToken = localStorage.getItem("fcmtoken7");
+    if (localStorage) savedToken = localStorage.getItem("fcmtoken5");
     if (savedToken && this.client.setPusher) {
       var appName = "pocketnet";
       var pusherData = {
@@ -60137,8 +60054,7 @@ class mtrx_MTRX {
         pushkey: savedToken
       };
       this.client.setPusher(pusherData).then(() => {
-        localStorage.removeItem("fcmtoken7");
-        localStorage.removeItem("fcmtoken7time");
+        localStorage.removeItem("fcmtoken5");
       }, err => {
         console.log(err);
       });
@@ -60646,56 +60562,100 @@ class mtrx_MTRX {
       reason: "reaction_removed"
     });
   }
-  getReactionRelations(messageEvent) {
-    var _messageEvent$event, _messageEvent$getRoom;
-    if (!(messageEvent !== null && messageEvent !== void 0 && (_messageEvent$event = messageEvent.event) !== null && _messageEvent$event !== void 0 && _messageEvent$event.content)) return null;
-    const roomId = ((_messageEvent$getRoom = messageEvent.getRoomId) === null || _messageEvent$getRoom === void 0 ? void 0 : _messageEvent$getRoom.call(messageEvent)) || messageEvent.event.room_id;
-    const room = roomId && this.client.getRoom(roomId);
-    if (!room || !room.relations) return null;
-
-    // Reactions target the original event, also when the message was edited
-    return room.relations.getChildEventsForEvent(this.clearEventId(messageEvent), "m.annotation", "m.reaction");
-  }
-
-  /** Emoji of the newest reaction on the message, for the chat list preview */
-  getLastReaction(messageEvent) {
-    var _this$getReactionRela, _this$getReactionRela2, _last$getRelation, _last$getRelation$cal;
-    const events = ((_this$getReactionRela = this.getReactionRelations(messageEvent)) === null || _this$getReactionRela === void 0 ? void 0 : (_this$getReactionRela2 = _this$getReactionRela.getRelations) === null || _this$getReactionRela2 === void 0 ? void 0 : _this$getReactionRela2.call(_this$getReactionRela)) || [];
-    const last = events.reduce((newest, event) => {
-      if (event.isRedacted()) return newest;
-      return !newest || event.getTs() > newest.getTs() ? event : newest;
-    }, null);
-    return (last === null || last === void 0 ? void 0 : (_last$getRelation = last.getRelation) === null || _last$getRelation === void 0 ? void 0 : (_last$getRelation$cal = _last$getRelation.call(last)) === null || _last$getRelation$cal === void 0 ? void 0 : _last$getRelation$cal.key) || null;
-  }
   getReactionsForMessage(messageEvent) {
-    var _relations$getSortedA;
-    const relations = this.getReactionRelations(messageEvent);
-    const sorted = (relations === null || relations === void 0 ? void 0 : (_relations$getSortedA = relations.getSortedAnnotationsByKey) === null || _relations$getSortedA === void 0 ? void 0 : _relations$getSortedA.call(relations)) || [];
-    const result = [];
-    sorted.forEach(([emoji, events]) => {
-      const reaction = {
-        emoji,
-        count: 0,
-        users: [],
-        myReaction: null
-      };
-      events.forEach(event => {
-        var _event$isRedacted, _event$getSender;
-        if ((_event$isRedacted = event.isRedacted) !== null && _event$isRedacted !== void 0 && _event$isRedacted.call(event)) return;
+    var _messageEvent$event, _messageEvent$getRoom;
+    if (!messageEvent) {
+      return [];
+    }
+    const messageId = messageEvent.getId();
+    const roomId = ((_messageEvent$event = messageEvent.event) === null || _messageEvent$event === void 0 ? void 0 : _messageEvent$event.room_id) || ((_messageEvent$getRoom = messageEvent.getRoomId) === null || _messageEvent$getRoom === void 0 ? void 0 : _messageEvent$getRoom.call(messageEvent));
+    if (!roomId || !messageId) {
+      return [];
+    }
+    const room = this.client.getRoom(roomId);
+    if (!room) {
+      return [];
+    }
+    try {
+      if (messageEvent.getRelation && typeof messageEvent.getRelation === "function") {
+        const relations = messageEvent.getRelation("m.annotation");
+        if (relations) {
+          var _relations$getEvents;
+          const reactionEvents = (_relations$getEvents = relations.getEvents) === null || _relations$getEvents === void 0 ? void 0 : _relations$getEvents.call(relations);
+          if (reactionEvents && reactionEvents.length) {
+            return this._processReactionEvents(reactionEvents);
+          }
+        }
+      }
+    } catch (e) {}
+    try {
+      var _room$getUnfilteredTi, _room$getLiveTimeline, _room$getLiveTimeline2, _room$getLiveTimeline3;
+      const timelineSet = ((_room$getUnfilteredTi = room.getUnfilteredTimelineSet) === null || _room$getUnfilteredTi === void 0 ? void 0 : _room$getUnfilteredTi.call(room)) || ((_room$getLiveTimeline = room.getLiveTimeline) === null || _room$getLiveTimeline === void 0 ? void 0 : (_room$getLiveTimeline2 = (_room$getLiveTimeline3 = _room$getLiveTimeline.call(room)).getTimelineSet) === null || _room$getLiveTimeline2 === void 0 ? void 0 : _room$getLiveTimeline2.call(_room$getLiveTimeline3));
+      if (timelineSet && timelineSet.relations) {
+        var _timelineSet$relation, _timelineSet$relation2;
+        const relations = (_timelineSet$relation = (_timelineSet$relation2 = timelineSet.relations).getChildEventsForEvent) === null || _timelineSet$relation === void 0 ? void 0 : _timelineSet$relation.call(_timelineSet$relation2, messageId, "m.annotation", "m.reaction");
+        if (relations) {
+          var _relations$getRelatio;
+          const reactionEvents = ((_relations$getRelatio = relations.getRelations) === null || _relations$getRelatio === void 0 ? void 0 : _relations$getRelatio.call(relations)) || [];
+          if (reactionEvents.length) {
+            return this._processReactionEvents(reactionEvents);
+          }
+        }
+      }
+    } catch (e) {}
+    const reactionEvents = [];
+    try {
+      var _room$getTimelines, _room$getLiveTimeline4;
+      const timelines = ((_room$getTimelines = room.getTimelines) === null || _room$getTimelines === void 0 ? void 0 : _room$getTimelines.call(room)) || [(_room$getLiveTimeline4 = room.getLiveTimeline) === null || _room$getLiveTimeline4 === void 0 ? void 0 : _room$getLiveTimeline4.call(room)].filter(Boolean);
+      for (const timeline of timelines) {
+        var _timeline$getEvents;
+        const events = ((_timeline$getEvents = timeline.getEvents) === null || _timeline$getEvents === void 0 ? void 0 : _timeline$getEvents.call(timeline)) || [];
+        for (const event of events) {
+          var _event$getType, _event$event, _event$event$content, _event$event$content$, _event$isRedacted;
+          if (((_event$getType = event.getType) === null || _event$getType === void 0 ? void 0 : _event$getType.call(event)) === "m.reaction" && ((_event$event = event.event) === null || _event$event === void 0 ? void 0 : (_event$event$content = _event$event.content) === null || _event$event$content === void 0 ? void 0 : (_event$event$content$ = _event$event$content["m.relates_to"]) === null || _event$event$content$ === void 0 ? void 0 : _event$event$content$.event_id) === messageId && !((_event$isRedacted = event.isRedacted) !== null && _event$isRedacted !== void 0 && _event$isRedacted.call(event))) {
+            reactionEvents.push(event);
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("Failed to get reactions from timelines:", e);
+    }
+    return this._processReactionEvents(reactionEvents);
+  }
+  _processReactionEvents(reactionEvents) {
+    if (!reactionEvents || !Array.isArray(reactionEvents)) {
+      return [];
+    }
+    const grouped = {};
+    reactionEvents.forEach(event => {
+      try {
+        var _event$isRedacted2, _event$event2, _event$event2$content, _event$event2$content2, _event$getSender, _event$getId;
+        if ((_event$isRedacted2 = event.isRedacted) !== null && _event$isRedacted2 !== void 0 && _event$isRedacted2.call(event)) return;
+        const emoji = (_event$event2 = event.event) === null || _event$event2 === void 0 ? void 0 : (_event$event2$content = _event$event2.content) === null || _event$event2$content === void 0 ? void 0 : (_event$event2$content2 = _event$event2$content["m.relates_to"]) === null || _event$event2$content2 === void 0 ? void 0 : _event$event2$content2.key;
+        if (!emoji) return;
+        if (!grouped[emoji]) {
+          grouped[emoji] = {
+            emoji: emoji,
+            count: 0,
+            users: [],
+            myReaction: null
+          };
+        }
         const sender = (_event$getSender = event.getSender) === null || _event$getSender === void 0 ? void 0 : _event$getSender.call(event);
-
-        // One vote per user per emoji
-        if (!sender || reaction.users.some(user => user.id === sender)) return;
-        reaction.users.push({
+        const reactionEventId = (_event$getId = event.getId) === null || _event$getId === void 0 ? void 0 : _event$getId.call(event);
+        if (!sender || !reactionEventId) return;
+        grouped[emoji].count++;
+        grouped[emoji].users.push({
           id: sender,
-          reactionEventId: event.getId()
+          reactionEventId: reactionEventId
         });
-        reaction.count++;
-        if (this.me(sender)) reaction.myReaction = event.getId();
-      });
-      if (reaction.count) result.push(reaction);
+        if (this.me(sender)) {
+          grouped[emoji].myReaction = reactionEventId;
+        }
+      } catch (e) {}
     });
-    return result.sort((a, b) => b.count - a.count);
+    const result = Object.values(grouped).sort((a, b) => b.count - a.count);
+    return result;
   }
 }
 /* harmony default export */ var application_mtrx = (mtrx_MTRX);
@@ -60804,15 +60764,10 @@ class notifier_Notifier {
     if (["m.room.redaction"].indexOf(t) > -1) ctype = "redaction";
     if (functions["a" /* default */].deep(event, "event.content.msgtype") == "m.encrypted") ctype = "encrypted";
     var c = () => {
-      var body = event.event.content.body;
-      var transfer = functions["a" /* default */].parseTransfer(body);
-      if (transfer) {
-        body = this.core.vm.$i18n.t("caption.sent") + (transfer.amount ? " " + transfer.amount : "") + " PKOIN";
-      }
       var msg = {
         title: user.name,
         event: event,
-        message: event.event.content.type == "m.encrypted" ? "***" : body,
+        message: event.event.content.type == "m.encrypted" ? "***" : event.event.content.body,
         // event.content.body,
         roomId: event.event.room_id,
         icon: user.image,
@@ -64489,19 +64444,12 @@ var scriptsadded = false;
     setPusher(fcmtoken) {
       // Try to get a saved token
       var savedToken;
-      var savedTime = 0;
-      if (localStorage) {
-        savedToken = localStorage.getItem("fcmtoken7");
-        savedTime = Number(localStorage.getItem("fcmtoken7time")) || 0;
-      }
-      // The server can drop the pusher while the token stays the same, so refresh it every 3 days
-      var expired = Date.now() - savedTime > 3 * 24 * 60 * 60 * 1000;
+      if (localStorage) savedToken = localStorage.getItem("fcmtoken5");
       // If we need to set a new pusher, or delete one
-      if (savedToken != fcmtoken || expired) {
+      if (savedToken != fcmtoken) {
         // Wait for Matrix client
         this.core.mtrx.wait().then(r => {
-          // Deleting the same pushkey would race with the refresh below
-          if (savedToken != fcmtoken) this.core.mtrx.deletePusher();
+          this.core.mtrx.deletePusher();
           var data = {
             url: this.core.mtrx.baseUrl + "/_matrix/push/v1/notify"
           };
@@ -64517,8 +64465,7 @@ var scriptsadded = false;
             pushkey: fcmtoken
           };
           this.core.mtrx.client.setPusher(pusherData).then(() => {
-            localStorage.setItem("fcmtoken7", fcmtoken);
-            localStorage.setItem("fcmtoken7time", Date.now());
+            localStorage.setItem("fcmtoken5", fcmtoken);
           }, err => {
             console.log(err);
           });
@@ -64870,7 +64817,7 @@ function Appshadow_injectStyles (context) {
 if (style0.__inject__) style0.__inject__(context)
 var style1 = __webpack_require__("6977")
 if (style1.__inject__) style1.__inject__(context)
-var style2 = __webpack_require__("732f")
+var style2 = __webpack_require__("ff14")
 if (style2.__inject__) style2.__inject__(context)
 
 }
@@ -74861,18 +74808,6 @@ RetryOperation.prototype.mainError = function() {
 
 /***/ }),
 
-/***/ "732f":
-/***/ (function(module, __webpack_exports__, __webpack_require__) {
-
-"use strict";
-__webpack_require__.r(__webpack_exports__);
-/* harmony import */ var _node_modules_vue_style_loader_index_js_ref_7_oneOf_1_0_node_modules_css_loader_dist_cjs_js_ref_7_oneOf_1_1_node_modules_vue_loader_lib_loaders_stylePostLoader_js_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_2_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_3_node_modules_cache_loader_dist_cjs_js_ref_1_0_node_modules_vue_loader_lib_index_js_vue_loader_options_App_vue_vue_type_style_index_2_id_65694180_prod_lang_css_shadow__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__("069f");
-/* harmony import */ var _node_modules_vue_style_loader_index_js_ref_7_oneOf_1_0_node_modules_css_loader_dist_cjs_js_ref_7_oneOf_1_1_node_modules_vue_loader_lib_loaders_stylePostLoader_js_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_2_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_3_node_modules_cache_loader_dist_cjs_js_ref_1_0_node_modules_vue_loader_lib_index_js_vue_loader_options_App_vue_vue_type_style_index_2_id_65694180_prod_lang_css_shadow__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(_node_modules_vue_style_loader_index_js_ref_7_oneOf_1_0_node_modules_css_loader_dist_cjs_js_ref_7_oneOf_1_1_node_modules_vue_loader_lib_loaders_stylePostLoader_js_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_2_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_3_node_modules_cache_loader_dist_cjs_js_ref_1_0_node_modules_vue_loader_lib_index_js_vue_loader_options_App_vue_vue_type_style_index_2_id_65694180_prod_lang_css_shadow__WEBPACK_IMPORTED_MODULE_0__);
-/* harmony reexport (unknown) */ for(var __WEBPACK_IMPORT_KEY__ in _node_modules_vue_style_loader_index_js_ref_7_oneOf_1_0_node_modules_css_loader_dist_cjs_js_ref_7_oneOf_1_1_node_modules_vue_loader_lib_loaders_stylePostLoader_js_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_2_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_3_node_modules_cache_loader_dist_cjs_js_ref_1_0_node_modules_vue_loader_lib_index_js_vue_loader_options_App_vue_vue_type_style_index_2_id_65694180_prod_lang_css_shadow__WEBPACK_IMPORTED_MODULE_0__) if(["default"].indexOf(__WEBPACK_IMPORT_KEY__) < 0) (function(key) { __webpack_require__.d(__webpack_exports__, key, function() { return _node_modules_vue_style_loader_index_js_ref_7_oneOf_1_0_node_modules_css_loader_dist_cjs_js_ref_7_oneOf_1_1_node_modules_vue_loader_lib_loaders_stylePostLoader_js_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_2_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_3_node_modules_cache_loader_dist_cjs_js_ref_1_0_node_modules_vue_loader_lib_index_js_vue_loader_options_App_vue_vue_type_style_index_2_id_65694180_prod_lang_css_shadow__WEBPACK_IMPORTED_MODULE_0__[key]; }) }(__WEBPACK_IMPORT_KEY__));
-
-
-/***/ }),
-
 /***/ "7368":
 /***/ (function(module, exports, __webpack_require__) {
 
@@ -77801,6 +77736,26 @@ var $Object = Object;
 module.exports = function (argument) {
   return $Object(requireObjectCoercible(argument));
 };
+
+
+/***/ }),
+
+/***/ "7be0":
+/***/ (function(module, exports, __webpack_require__) {
+
+// Imports
+var ___CSS_LOADER_API_IMPORT___ = __webpack_require__("24fb");
+var ___CSS_LOADER_AT_RULE_IMPORT_0___ = __webpack_require__("8db5");
+var ___CSS_LOADER_AT_RULE_IMPORT_1___ = __webpack_require__("78db");
+var ___CSS_LOADER_AT_RULE_IMPORT_2___ = __webpack_require__("c275");
+exports = ___CSS_LOADER_API_IMPORT___(false);
+exports.i(___CSS_LOADER_AT_RULE_IMPORT_0___);
+exports.i(___CSS_LOADER_AT_RULE_IMPORT_1___);
+exports.i(___CSS_LOADER_AT_RULE_IMPORT_2___);
+// Module
+exports.push([module.i, "", ""]);
+// Exports
+module.exports = exports;
 
 
 /***/ }),
@@ -106504,6 +106459,24 @@ if(content.locals) module.exports = content.locals;
 var add = __webpack_require__("35d6").default
 module.exports.__inject__ = function (shadowRoot) {
   add("7c212c1b", content, shadowRoot)
+};
+
+/***/ }),
+
+/***/ "ad09":
+/***/ (function(module, exports, __webpack_require__) {
+
+// style-loader: Adds some css to the DOM by adding a <style> tag
+
+// load the styles
+var content = __webpack_require__("7be0");
+if(content.__esModule) content = content.default;
+if(typeof content === 'string') content = [[module.i, content, '']];
+if(content.locals) module.exports = content.locals;
+// add CSS to Shadow Root
+var add = __webpack_require__("35d6").default
+module.exports.__inject__ = function (shadowRoot) {
+  add("d0802306", content, shadowRoot)
 };
 
 /***/ }),
@@ -147053,6 +147026,18 @@ function unhomoglyph(str) {
 }
 
 module.exports = unhomoglyph;
+
+
+/***/ }),
+
+/***/ "ff14":
+/***/ (function(module, __webpack_exports__, __webpack_require__) {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony import */ var _node_modules_vue_style_loader_index_js_ref_7_oneOf_1_0_node_modules_css_loader_dist_cjs_js_ref_7_oneOf_1_1_node_modules_vue_loader_lib_loaders_stylePostLoader_js_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_2_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_3_node_modules_cache_loader_dist_cjs_js_ref_1_0_node_modules_vue_loader_lib_index_js_vue_loader_options_App_vue_vue_type_style_index_2_id_7a27643c_prod_lang_css_shadow__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__("ad09");
+/* harmony import */ var _node_modules_vue_style_loader_index_js_ref_7_oneOf_1_0_node_modules_css_loader_dist_cjs_js_ref_7_oneOf_1_1_node_modules_vue_loader_lib_loaders_stylePostLoader_js_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_2_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_3_node_modules_cache_loader_dist_cjs_js_ref_1_0_node_modules_vue_loader_lib_index_js_vue_loader_options_App_vue_vue_type_style_index_2_id_7a27643c_prod_lang_css_shadow__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(_node_modules_vue_style_loader_index_js_ref_7_oneOf_1_0_node_modules_css_loader_dist_cjs_js_ref_7_oneOf_1_1_node_modules_vue_loader_lib_loaders_stylePostLoader_js_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_2_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_3_node_modules_cache_loader_dist_cjs_js_ref_1_0_node_modules_vue_loader_lib_index_js_vue_loader_options_App_vue_vue_type_style_index_2_id_7a27643c_prod_lang_css_shadow__WEBPACK_IMPORTED_MODULE_0__);
+/* harmony reexport (unknown) */ for(var __WEBPACK_IMPORT_KEY__ in _node_modules_vue_style_loader_index_js_ref_7_oneOf_1_0_node_modules_css_loader_dist_cjs_js_ref_7_oneOf_1_1_node_modules_vue_loader_lib_loaders_stylePostLoader_js_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_2_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_3_node_modules_cache_loader_dist_cjs_js_ref_1_0_node_modules_vue_loader_lib_index_js_vue_loader_options_App_vue_vue_type_style_index_2_id_7a27643c_prod_lang_css_shadow__WEBPACK_IMPORTED_MODULE_0__) if(["default"].indexOf(__WEBPACK_IMPORT_KEY__) < 0) (function(key) { __webpack_require__.d(__webpack_exports__, key, function() { return _node_modules_vue_style_loader_index_js_ref_7_oneOf_1_0_node_modules_css_loader_dist_cjs_js_ref_7_oneOf_1_1_node_modules_vue_loader_lib_loaders_stylePostLoader_js_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_2_node_modules_postcss_loader_src_index_js_ref_7_oneOf_1_3_node_modules_cache_loader_dist_cjs_js_ref_1_0_node_modules_vue_loader_lib_index_js_vue_loader_options_App_vue_vue_type_style_index_2_id_7a27643c_prod_lang_css_shadow__WEBPACK_IMPORTED_MODULE_0__[key]; }) }(__WEBPACK_IMPORT_KEY__));
 
 
 /***/ }),

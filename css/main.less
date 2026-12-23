@@ -198,6 +198,11 @@
     }
 }
 
+// Keep the miniapp viewport above the system navigation bar, including fixed controls inside it.
+html.cordova #applicationfx .iframewrapper {
+    bottom: var(--app-margin-bottom, 0px);
+}
+
 
 /* iOS 11.0: supports constant() css function. (Assume all other inset vars are supported.) */
 @supports (padding-top: constant(safe-area-inset-top))  {
