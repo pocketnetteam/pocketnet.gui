@@ -11,7 +11,6 @@
                 <param name="onload" value="true" />
             </feature>
         </config-file>
-        <framework src="androidx.webkit:webkit:1.8.0" />
         <source-file src="src/android/MiniappSdkPlugin.java" target-dir="src/com/bastyon/miniapp/sdk" />
         <source-file src="src/android/MiniappSdkMatcher.java" target-dir="src/com/bastyon/miniapp/sdk" />
         <source-file src="src/android/MiniappSdkWebViewClient.java" target-dir="src/com/bastyon/miniapp/sdk" />
