@@ -560,10 +560,11 @@ var Proxy16 = function(meta, app, api){
 
                 var s = (r || {}).archivedPeertubeServers
 
-                // Only cache a non-empty SoT list. Empty [] is truthy and would
-                // stick forever, blocking retries after a transient empty/fail.
-                if (Array.isArray(s) && s.length){
-                    peertubeserversListRecieved = s
+                // Empty legacy [] must not block retries. A complete registry
+                // is authoritative even when it contains no archived hosts.
+                var registry = (r || {}).peertubeServers
+                if ((Array.isArray(s) && s.length) || (registry && registry.swarms && registry.archive)){
+                    peertubeserversListRecieved = r
                 }
 
                 return Promise.resolve(peertubeserversListRecieved)
@@ -1785,11 +1786,17 @@ var Api = function(app){
     self.getPeertubeserversList = function(){
         return internal.proxy.api.peertubeserversList().then(result => {
 
-            // peertubeserversList is the SoT for archived rewrite hosts.
-            // Empty/null = not ready or error — keep current list (boot stub
-            // from config/common.json or a previous successful SoT).
-            if (result && result.length)
-                window.project_config.archivedPeertubeServers = result 
+            if (!result) return
+
+            // Older proxies only provide the flat list. Keep the bootstrap
+            // routes until a proxy supplies the full registry (also for miniapps).
+            var config = window.project_config || (window.project_config = {})
+            var archived = result.archivedPeertubeServers
+            if (Array.isArray(archived) && archived.length)
+                config.archivedPeertubeServers = archived
+
+            if (result.peertubeServers && result.peertubeServers.swarms && result.peertubeServers.archive)
+                config.peertubeImageServers = PeertubeServers.imageHosts(result.peertubeServers, window.testpocketnet ? 'testnet' : 'mainnet')
 
             return Promise.resolve()
         }).catch(() => {

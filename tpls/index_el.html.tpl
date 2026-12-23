@@ -230,6 +230,7 @@
 
         <script>window.design = true;</script>
         <script join src="js/functionsfirst.js?v=138441565214"></script>
+        <script join src="js/peertube-servers.js"></script>
         <script join src="js/functions.js?v=138441565214"></script>
         <script join src="js/lib/client/resoursesdb.js?v=375481859972"></script>
         <script join src="js/kit.js"></script>

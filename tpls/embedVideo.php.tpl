@@ -31,6 +31,7 @@
     <script src="./peertube/video-embed.bundle.js"></script>
     <script src="js/vendor/underscore-min.js?v=136"></script>
     <script join src="js/functionsfirst.js?v=138441565214"></script>
+    <script join src="js/peertube-servers.js"></script>
     <script join src="js/lib/client/system16.js?v=4"></script>
     <script join src="js/lib/client/api.js?v=4"></script>  
     <script>
@@ -50,11 +51,9 @@
         if (!isVideEmbed || !host || !id) return;
 
 
-        window.project_config.archivedPeertubeServers.map(server => {
-          if (host.includes(server)) host = host.replace(server, 'peertube.archive.pocketnet.app');
-        });
+        var serverUrl = PeertubeServers.rewriteImage('https://' + host, window.project_config.peertubeImageServers);
 
-        PeerTubeEmbeding.main(elem, id, 'https://' + host, {
+        PeerTubeEmbeding.main(elem, id, serverUrl, {
           videoEmbedded: true,
           autoplay: autoplay && true,
           txid: s || ''
