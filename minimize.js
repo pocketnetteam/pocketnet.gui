@@ -138,6 +138,10 @@ try{
 	var commonconfig = require('./config/common.json');
 	
 	config = {...commonconfig, ...config}
+	// Bootstrap the same routes used by the proxy, including offline startup.
+	config.peertubeImageServers = require('./js/peertube-servers.js').imageHosts(
+		require('./proxy16/peertube-servers.json'), args.test ? 'testnet' : 'mainnet'
+	)
 }
 catch(e){
 

@@ -83,6 +83,7 @@ __map =  {
 		"js/vendor/xss.min.js", //
 		
 		{path : "js/functionsfirst.js", babelify : true},
+		{path : "js/peertube-servers.js", babelify : true},
 
 		"js/localization.js",
 

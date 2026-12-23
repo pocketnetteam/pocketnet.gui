@@ -546,6 +546,10 @@ var LocalNodePeertube = (function () {
 			return archivedHosts.slice()
 		}
 
+		self.getServersList = function () {
+			return rawList
+		}
+
 		self.getSwarms = function () {
 			return swarms
 		}

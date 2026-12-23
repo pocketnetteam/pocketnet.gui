@@ -608,13 +608,17 @@ var BastyonSdk = function(settings = {}){
         if(!self.project) return null
         if(!src) return src
 
-        var srcNew = src;
+        var srcNew = src.replace('https://http://', 'http://');
+        var hosts = self.project.peertubeImageServers || {};
 
-        self.project.archivedPeertubeServers.map(server => {
-            if (srcNew.includes(server)) srcNew = srcNew.replace(server, 'peertube.archive.pocketnet.app');
+        // The standalone SDK has no frontend dependencies. Routes are already
+        // resolved by PeertubeServers.imageHosts before appinfo sends the project.
+        srcNew = srcNew.replace(/^((?:https?:)?\/\/)([^\/:?#]+)(:\d+)?(?=[\/?#]|$)/i, function(match, protocol, host, port) {
+            var target = Object.prototype.hasOwnProperty.call(hosts, host.toLowerCase()) && hosts[host.toLowerCase()];
+            return typeof target === 'string' && /^[a-z0-9.-]+$/i.test(target) ? protocol + target + (port || '') : match;
         });
 
-        return srcNew.replace('bastyon.com:8092', 'pocketnet.app:8092').replace('test.pocketnet', 'pocketnet').replace('https://http://', 'http://');
+        return srcNew.replace('bastyon.com:8092', 'pocketnet.app:8092').replace('test.pocketnet', 'pocketnet');
     }
 
     self.inbastyon = function(){

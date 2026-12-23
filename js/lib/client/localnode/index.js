@@ -733,6 +733,7 @@ var LocalNodeProxy = function (app, options) {
 		return pt.ensureList().then(function () {
 			return {
 				archivedPeertubeServers: pt.getArchivedHosts(),
+				peertubeServers: pt.getServersList(),
 			}
 		})
 	}

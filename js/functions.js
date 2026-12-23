@@ -10837,14 +10837,11 @@ var connectionSpeed = function()
 replaceArchiveInImage = function(src) {
 	if(!src) return ''
 
-	var srcNew = src;
+	var srcNew = src.replace('https://http://', 'http://');
+	var config = window.project_config || {};
+	srcNew = PeertubeServers.rewriteImage(srcNew, config.peertubeImageServers);
 
-	window.project_config.archivedPeertubeServers.map(server => {
-		if (srcNew.includes(server)) srcNew = srcNew.replace(server, 'peertube.archive.pocketnet.app');
-	});
-
-
-	return srcNew.replace('bastyon.com:8092', 'pocketnet.app:8092').replace('test.pocketnet', 'pocketnet').replace('https://http://', 'http://');
+	return srcNew.replace('bastyon.com:8092', 'pocketnet.app:8092').replace('test.pocketnet', 'pocketnet');
 };
 
 function Circles(params) {
