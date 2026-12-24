@@ -21,6 +21,16 @@ class ConfigurationManager {
         this.settings = { ...settings };
         this.proxy = proxy;
         this.resourcesPath = resourcesPath;
+
+        // electron-builder copies these two directories only for packaged builds.
+        if (process.defaultApp && process.argv.includes('--development') && resourcesPath === process.resourcesPath) {
+            const platform = { win32: 'windows', linux: 'linux', darwin: 'macos-' + process.arch }[process.platform];
+            const source = path.resolve(__dirname, '../../../../tor');
+            if (platform && fs.existsSync(path.join(source, platform, this.binName('tor')))) {
+                this.resourcesPath = source;
+                this.developmentTorDir = path.join(source, platform);
+            }
+        }
     }
 
     binName(name) {
@@ -40,7 +50,7 @@ class ConfigurationManager {
     }
 
     get torResourcesDir() {
-        return path.join(this.resourcesPath, 'tor');
+        return this.developmentTorDir || path.join(this.resourcesPath, 'tor');
     }
 
     get torPath() {

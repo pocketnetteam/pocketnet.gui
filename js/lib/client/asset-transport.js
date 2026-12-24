@@ -286,34 +286,32 @@ var AssetTransport = (function () {
 		return req.indexOf(base) === 0
 	}
 
-	/** Electron SW may Tor the same URL; probe AltTransportActive when available. */
-	var probeElectronAltTransport = function (url) {
-		try {
-			if (typeof _Electron === 'undefined' || !_Electron) {
-				return Promise.resolve(false)
-			}
-
-			var electron = require('electron')
-
-			if (
-				!electron ||
-				!electron.ipcRenderer ||
-				typeof electron.ipcRenderer.invoke !== 'function'
-			) {
-				return Promise.resolve(false)
-			}
-
-			return electron.ipcRenderer
-				.invoke('AltTransportActive', String(url || ''))
-				.then(function (result) {
-					return !!result
+	// Only public, read-only install files may be replayed. Never repeat SDK
+	// requests carrying signatures, bodies or user-supplied headers.
+	var fetchElectronMiniapp = function (opts, apps) {
+		var throughTor = function (allowDirect) {
+			return apps.acquireMiniappTorSocks('asset').then(function (ready) {
+				if (!ready) {
+					if (allowDirect) return fetchBrowser(opts)
+					return rejectError(-1, 'torunavailable')
+				}
+				return fetchBrowser(opts, true).finally(function () {
+					return apps.releaseMiniappTorSocks()
 				})
-				.catch(function () {
-					return false
-				})
-		} catch (e) {
-			return Promise.resolve(false)
+			})
 		}
+
+		return apps.getCurrentTorMode().then(function (mode) {
+			if (mode === 'always') return throughTor()
+			if (mode !== 'auto') return fetchBrowser(opts)
+			var hint = apps.getTorHint(opts.miniappId)
+			if (hint && hint.fresh && hint.viaTor) return throughTor(true)
+
+			return fetchBrowser(opts).catch(function (err) {
+				if (err.code !== -1 && err.code !== 20) return Promise.reject(err)
+				return throughTor()
+			})
+		})
 	}
 
 	var rejectHttpStatus = function (status) {
@@ -450,7 +448,7 @@ var AssetTransport = (function () {
 		})
 	}
 
-	var fetchBrowser = function (opts) {
+	var fetchBrowser = function (opts, viaTor) {
 		var method = String(opts.method || 'GET')
 		var headers = mergeHeaders({}, opts.headers || {})
 		var responseType = normalizeResponseType(opts.responseType)
@@ -494,17 +492,8 @@ var AssetTransport = (function () {
 		}
 
 		// Plain URL — never rewrite through local-node CORS relay.
-		// Parallel Electron Tor probe (SW may route the same URL via Tor under auto).
-		return Promise.all([
-			fetch(opts.url, fetchOpts),
-			probeElectronAltTransport(opts.url)
-		])
-			.then(function (pair) {
-				var response = pair[0]
-				var viaTor = pair[1]
-
-				if (timer) clearTimeout(timer)
-
+		return fetch(opts.url, fetchOpts)
+			.then(function (response) {
 				var status = response && response.status
 
 				if (!status || status < 200 || status >= 300) {
@@ -521,17 +510,14 @@ var AssetTransport = (function () {
 				})
 			})
 			.catch(function (err) {
-				if (timer) clearTimeout(timer)
-
+				if (err && err.name === 'AbortError') return rejectError(20, 'timeout')
 				if (err && err.code != null && err.message != null) {
 					return Promise.reject(err)
 				}
 
-				if (err && err.name === 'AbortError') {
-					return rejectError(20, 'timeout')
-				}
-
 				return rejectError(-1, (err && err.message) || 'network')
+			}).finally(function () {
+				if (timer) clearTimeout(timer)
 			})
 	}
 
@@ -547,6 +533,13 @@ var AssetTransport = (function () {
 
 			if (hasCordovaHttp()) {
 				return fetchCordova(opts)
+			}
+
+			if (typeof _Electron !== 'undefined' && _Electron && opts.miniappId &&
+				opts.method === 'GET' && !opts.headers && opts.body == null &&
+				/^https:\/\//i.test(opts.url) && !MiniappLoopbackGuard.isLoopbackUrl(opts.url) &&
+				window.app && window.app.apps) {
+				return fetchElectronMiniapp(opts, window.app.apps)
 			}
 
 			return fetchBrowser(opts)
