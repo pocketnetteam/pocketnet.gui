@@ -19,6 +19,8 @@ jobs:
         with:
           php-version: '8.1'
           extensions: curl, mbstring
+      - name: Install proxy dependencies
+        run: npm ci --prefix proxy16 --omit=dev --ignore-scripts
       - name: Run tests
         run: npm test
 
