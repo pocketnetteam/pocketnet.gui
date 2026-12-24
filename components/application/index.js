@@ -540,6 +540,8 @@ var application = (function () {
       releaseMiniappTorSocksIfHeld: function () {
         clearMiniappLoadedTimer();
         if (miniappSocksAbort) miniappSocksAbort.abort();
+        miniappSocksAbort = null;
+        miniappSocksPending = null;
 
         if (!miniappSocksHeld) return;
 
@@ -569,7 +571,11 @@ var application = (function () {
         var apps = self.app.apps;
         miniappSocksAbort = typeof AbortController !== "undefined" ? new AbortController() : null;
         var signal = miniappSocksAbort && miniappSocksAbort.signal;
-        miniappSocksPending = apps.acquireMiniappTorSocks(reason, signal).then(function (ok) {
+        var pending = apps.acquireMiniappTorSocks(reason, signal).then(function (ok) {
+          if (miniappSocksPending !== pending) {
+            if (ok) apps.releaseMiniappTorSocks();
+            return false;
+          }
           miniappSocksPending = null;
           miniappSocksAbort = null;
           if (ok) {
@@ -588,7 +594,8 @@ var application = (function () {
 
           return !!ok;
         });
-        return miniappSocksPending;
+        miniappSocksPending = pending;
+        return pending;
       },
 
       decideMiniappNeedsTor: function (src) {
@@ -615,11 +622,40 @@ var application = (function () {
         return apps.probeUrlNeedsTor(src);
       },
 
+      retryElectronFrame: function (src, opening) {
+        var current = function () {
+          return el.c && application && opening === miniappFrameOpening &&
+            !el.c.find(".iframewrapper").hasClass("loaded");
+        };
+        var failed = function () {
+          if (!current()) return;
+          actions.releaseMiniappTorSocksIfHeld();
+          renders.error("torusing_miniapp_load_failed");
+        };
+
+        if (miniappSocksRetryDone) return failed();
+        miniappSocksRetryDone = true;
+
+        // A TCP probe can succeed even when HTTPS is reset. Try once after
+        // Tor is ready. A frame already on Tor can also miss SDK startup.
+        var prepare = miniappSocksHeld || MiniappLoopbackGuard.isLoopbackUrl(src)
+          ? Promise.resolve(true)
+          : actions.acquireMiniappTorSocksOnce("loaded-timeout");
+
+        prepare.then(function (ready) {
+          if (!current()) return;
+          var frame = el.c.find(".iframewrapper.remote iframe")[0];
+          if (!ready || !frame) return failed();
+          frame.src = src;
+          actions.startMiniappLoadedWatch(src);
+        });
+      },
+
       startMiniappLoadedWatch: function (src, p) {
         clearMiniappLoadedTimer();
         var opening = miniappFrameOpening;
 
-        if (miniappSocksRetryDone) return;
+        if (miniappSocksRetryDone && !self.app.electronview) return;
         if (
           !window.cordova &&
           !(typeof _Electron !== "undefined" && _Electron)
@@ -635,6 +671,7 @@ var application = (function () {
 
           if (!el.c || !application) return;
           if (el.c.find(".iframewrapper").hasClass("loaded")) return;
+          if (self.app.electronview) return actions.retryElectronFrame(src, opening);
 
           // Already on temp SOCKS (or Always) — one soft fail, no loop.
           if (miniappSocksHeld || miniappSocksRetryDone) {
@@ -732,6 +769,11 @@ var application = (function () {
 
         if (p.application == appdata.id) {
           clearMiniappLoadedTimer();
+          // The direct frame may finish loading while Tor is still starting.
+          if (self.app.electronview && miniappSocksPending) actions.releaseMiniappTorSocksIfHeld();
+          if (self.app.electronview && miniappSocksHeld && miniappSocksRetryDone) {
+            self.app.apps.setTorHint(appdata.id, true);
+          }
           el.c.find(".iframewrapper").addClass("loaded");
         }
 
@@ -1206,6 +1248,10 @@ var application = (function () {
         );
       },
       frameremote: function (scope, clbk) {
+        if (self.app.electronview) {
+          actions.releaseMiniappTorSocksIfHeld();
+          hasReviewsSupport = !!application.hash;
+        }
         var opening = ++miniappFrameOpening;
         let _scope = scope;
         const tscope = appdata.tscope;
@@ -1255,6 +1301,15 @@ var application = (function () {
             },
             function (p) {
               events.pageevents(p);
+
+              // A slow getapps RPC must not hold up an installed remote frame.
+              if (self.app.electronview && !hasReviewsSupport) {
+                self.app.apps.hydratePublishedApp(application).then(function (published) {
+                  if (!el.c || opening !== miniappFrameOpening || application !== published || !published.hash) return;
+                  hasReviewsSupport = true;
+                  p.el.find(".reviewsBtn").removeClass("hidden");
+                });
+              }
 
               setTimeout(function () {
                 actions.showRatingPrompt();
@@ -1315,8 +1370,16 @@ var application = (function () {
 
           apps.getCurrentTorMode().then(function (mode) {
             if (!el.c || opening !== miniappFrameOpening) return;
-            if (mode === "always" && window.cordova) {
-              actions.acquireMiniappTorSocksOnce("before-init", false).then(mountFrame);
+            if (self.app.electronview && MiniappLoopbackGuard.isLoopbackUrl(src)) {
+              mountFrame();
+              return;
+            }
+            if (mode === "always") {
+              actions.acquireMiniappTorSocksOnce("before-init", false).then(function (ready) {
+                if (!el.c || opening !== miniappFrameOpening) return;
+                if (self.app.electronview && !ready) return renders.error("torusing_miniapp_load_failed");
+                mountFrame();
+              });
               return;
             }
             if (mode !== "auto") {
@@ -1361,7 +1424,7 @@ var application = (function () {
       appdata = null;
 
       self.app.apps.get
-        .application(id)
+        .application(id, { deferPublished: self.app.electronview })
         .then((f) => {
           if (f) {
             application = f.application;
@@ -1453,14 +1516,13 @@ var application = (function () {
 
         userAddress = self.app.user.address.value;
         self.app.apps.get
-          .application(id)
+          .application(id, { deferPublished: self.app.electronview })
           .then(async (f) => {
             globalpreloader(true, true);
             if (f) {
               hasReviewsSupport = !!self.psdk.miniapp.get(f.application.id);
-              if (!hasReviewsSupport) {
-                const app = await self.sdk.miniapps.getbyid(id);
-                hasReviewsSupport = !!app;
+              if (!hasReviewsSupport && !(self.app.electronview && f.application.installed)) {
+                hasReviewsSupport = !!(await self.sdk.miniapps.getbyid(id));
               }
 
               application = f.application;

@@ -35,7 +35,7 @@
 		if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false
 
 		host = stripDot(parsed.hostname)
-		if (!SDK_HOSTS[host]) return false
+		if (SDK_HOSTS[host] !== true || parsed.username || parsed.password || parsed.port) return false
 
 		path = parsed.pathname || ''
 		if (path.length > 1 && path.charAt(path.length - 1) === '/') {
@@ -69,16 +69,52 @@
 		}
 	}
 
-	var cdpResponseHeaders = function () {
-		var headers = responseHeaders()
-		return Object.keys(headers).map(function (name) {
-			return { name: name, value: headers[name] }
-		})
+	// Resolve the original script tag locally, including in out-of-process
+	// iframes. Keep Chromium's parser order, load events and CSP checks.
+	var scheme = 'bastyon-sdk'
+	var localUrl = scheme + '://local/sdk.js'
+	var registered = new WeakSet()
+
+	var registerElectronProtocol = function (protocol) {
+		if (registered.has(protocol)) return true
+		var source = readSdkSource()
+		if (!source) return false
+
+		var allowed = function (req) {
+			return req.method === 'GET' && req.url === localUrl
+		}
+
+		if (protocol.handle) {
+			protocol.handle(scheme, function (req) {
+				if (!allowed(req)) return new Response(null, { status: 404 })
+				return new Response(source, { headers: responseHeaders() })
+			})
+		} else {
+			// Electron 22 (Windows 7 build).
+			var data = Buffer.from(source)
+			if (!protocol.registerBufferProtocol(scheme, function (req, callback) {
+				if (!allowed(req)) return callback({ error: -6 })
+				callback({ data: data, mimeType: 'application/javascript', charset: 'utf-8', headers: responseHeaders() })
+			})) return false
+		}
+
+		registered.add(protocol)
+		return true
 	}
 
-	var electronFetchPatterns = function () {
-		return Object.keys(SDK_HOSTS).map(function (host) {
-			return { urlPattern: '*://' + host + SDK_PATH + '*', requestStage: 'Request' }
+	var electronScriptUrl = function (details) {
+		if (details.method !== 'GET' || details.resourceType !== 'script') return null
+		return isMiniappSdkUrl(details.url) ? localUrl : null
+	}
+
+	// Electron keeps just one onBeforeRequest listener per session.
+	var installElectronInterceptor = function (client, shouldBlock) {
+		var ready = registerElectronProtocol(client.protocol)
+		client.webRequest.onBeforeRequest(function (details, callback) {
+			if (shouldBlock(details)) return callback({ cancel: true })
+
+			var url = ready && electronScriptUrl(details)
+			callback(url ? { redirectURL: url } : {})
 		})
 	}
 
@@ -89,8 +125,9 @@
 		sdkFilePath: sdkFilePath,
 		readSdkSource: readSdkSource,
 		responseHeaders: responseHeaders,
-		cdpResponseHeaders: cdpResponseHeaders,
-		electronFetchPatterns: electronFetchPatterns
+		registerElectronProtocol: registerElectronProtocol,
+		electronScriptUrl: electronScriptUrl,
+		installElectronInterceptor: installElectronInterceptor
 	}
 
 	if (typeof module !== 'undefined' && module.exports) {

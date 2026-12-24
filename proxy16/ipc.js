@@ -66,6 +66,7 @@ var IPC = function(ipc, wc, ComLayer){
 	var wssdummy = new WssDummy(wc)
 
 	const comLayerBridge = new ComLayer(ipc, {
+		prepareMiniappTor: () => kit.proxy().then(proxy => proxy.transports.prepareMiniappTor()),
 		isAltTransportSet: kit.manage.transports.isAltTransportSet,
 		fetch: kit.manage.transports.fetch,
 	});

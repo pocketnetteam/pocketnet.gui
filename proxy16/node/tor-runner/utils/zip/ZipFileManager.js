@@ -6,7 +6,6 @@ const os = require('os');
 const path = require('path');
 const { pipeline } = require('stream/promises');
 
-const archiver = require('archiver');
 const extractZip = require('extract-zip');
 
 const Logger = require('../logger/Logger');
@@ -60,6 +59,7 @@ class ZipFileManager {
         }
 
         try {
+            const archiver = require('archiver');
             await fs.promises.mkdir(this.removeEndSlash(outputOuterDir), { recursive: true });
 
             const outputClosed = new Promise((resolve, reject) => {

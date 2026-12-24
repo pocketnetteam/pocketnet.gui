@@ -78,8 +78,8 @@
     <% } %>
     </div>
     <% if(app.mobileview || app.electronview) {%>
-    <% if(hasReviewsSupport) { %>
-    <div class="reviewsBtn iconwrapper filterIcon">
+    <% if(hasReviewsSupport || app.electronview) { %>
+    <div class="reviewsBtn iconwrapper filterIcon<% if(!hasReviewsSupport) { %> hidden<% } %>">
       <div class="icon">
         <i class="fas fa-star"></i>
       </div>

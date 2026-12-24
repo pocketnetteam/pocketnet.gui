@@ -1090,9 +1090,15 @@ Application = function (p) {
 			if (!proxy?.get?.info) return
 
 			proxy.get.info().then(proxyInfo => {
+				if (self.api.get.current() !== proxy) return
+				// Initial proxy info can arrive after a miniapp acquired temporary SOCKS.
+				if (self.apps?.isMiniappTorSocksActive() && proxy.direct && proxyInfo.info?.tor?.enabled3 === 'auto') {
+					delete directProxy.clbks.tick[key]
+					return
+				}
 				electron.ipcRenderer.send('electron-toggle-proxy', {
 					torMode: proxyInfo.info?.tor?.enabled3,
-					direct: proxy.direct
+					direct: !!proxy.direct && !proxy.localnodes
 				});
 
 				delete directProxy.clbks.tick[key]

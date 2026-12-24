@@ -523,7 +523,8 @@ class Transports {
 
         if (!isHostListed) {
             this.accessRecords[hostname] = {};
-            this.accessRecords[hostname].inProgress = await this.pingHost(hostname, port)
+            // Concurrent manifest and icon requests must await the same probe.
+            this.accessRecords[hostname].inProgress = this.pingHost(hostname, port)
                 .then((result) => {
                     this.accessRecords[hostname] = { accessOk: result };
 
@@ -677,8 +678,8 @@ class Transports {
         return false;
     }
 
-    async waitTorReady() {
-        const timeout = Transports.waitTimeoutFineGrained(60, () => this.isTorReady());
+    async waitTorReady(seconds = 60) {
+        const timeout = Transports.waitTimeoutFineGrained(seconds, () => this.isTorReady());
 
         let torStart;
 
@@ -710,6 +711,24 @@ class Transports {
     isTorReady() {
         const torCtrl = this.torapplications;
         return torCtrl && torCtrl.isStarted();
+    }
+
+    async prepareMiniappTor() {
+        const tor = this.torapplications;
+        const enabled = () => ['auto', 'always'].includes(tor.settings.enabled3);
+        if (!enabled()) return false;
+        if (!this.isTorReady()) {
+            if (!this.miniappStartup) {
+                this.miniappStartup = tor.start().then(started => {
+                    if (this.isTorReady()) return true;
+                    if (!started && !tor.isRunning()) return false;
+                    return this.waitTorReady(120);
+                }).finally(() => { this.miniappStartup = null; });
+            }
+            if (!await this.miniappStartup || !enabled() || !this.isTorReady()) return false;
+        }
+        if (tor.settings.enabled3 === 'auto') tor.resetTimer();
+        return true;
     }
 
     getTorAgent() {

@@ -643,6 +643,8 @@ var Proxy = function (settings, manage, test, logger, reverseproxy) {
 	axiosTransport.patch = (...args) => transports.axios.patch(...args);
 
 	self.transports = {
+		prepareMiniappTor: () => transports.prepareMiniappTor(),
+
 		fetch: async (url, opts)=>{
 			return transports.fetch(url, opts)
 		},
