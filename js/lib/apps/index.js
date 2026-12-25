@@ -122,6 +122,7 @@ var importFile = function (application, path) {
     return AssetTransport.fetch({
         url: application.path + '/' + path,
         method: 'GET',
+        miniappId: application.id,
         responseType: 'text'
     }).then(function (res) {
         noteTorHintFromFetch(application, res)
@@ -133,6 +134,7 @@ var importFileAsBase64 = function (application, path) {
     return AssetTransport.fetch({
         url: application.path + '/' + path,
         method: 'GET',
+        miniappId: application.id,
         responseType: 'arraybuffer'
     }).then(function (res) {
         noteTorHintFromFetch(application, res)
@@ -210,6 +212,7 @@ var BastyonApps = function (app) {
     var self = this
     var installed = {}
     var installing = {}
+    var failedBuiltins = Object.create(null)
     var downloading = {}
     var localdata = {}
     var windows = {}
@@ -2318,6 +2321,12 @@ var BastyonApps = function (app) {
     }
 
     self.destroy = function () {
+        if (isElectronMiniapp()) {
+            electronDestroyed = true
+            miniappTorSocksRefcount = 0
+            releaseMiniappTorSocks()
+        }
+
         window.removeEventListener("message", listener)
         window.removeEventListener("message", swListener)
 
@@ -2416,13 +2425,13 @@ var BastyonApps = function (app) {
                         if (_.indexOf(application.access, app.user.address.value) == -1) return Promise.resolve()
                     }
 
-                    return install({
+                    var builtin = {
                         ...application,
                         develop: true,
                         version: numfromreleasestring(application?.version || '1.0.0')
-                    }).catch(e => {
-
-                        return Promise.resolve()
+                    }
+                    return install(builtin).catch(function () {
+                        if (isElectronMiniapp()) failedBuiltins[builtin.id] = builtin
                     })
                 }
 
@@ -2448,7 +2457,7 @@ var BastyonApps = function (app) {
                 return app.id == info.id
             })) return Promise.resolve()*/
 
-            return self.get.applicationall(info.id, info.cached).then(({
+            return self.get.applicationall(info.id, info.cached, { deferPublished: isElectronMiniapp() }).then(({
                 application
             }) => {
 
@@ -2592,32 +2601,25 @@ var BastyonApps = function (app) {
                 return download(application)
             })
         },
-        application: async function (id) {
-            
+        application: async function (id, options) {
+            // A built-in may have failed before the user enabled the local proxy.
+            // Only retry entries that passed the normal startup access checks.
+            if (!installed[id] && !installing[id] && failedBuiltins[id]) {
+                await install(failedBuiltins[id])
+                delete failedBuiltins[id]
+            }
+
+            if (!installed[id] && installing[id]) await installing[id].promise
 
             if (installed[id]) {
-                return hydratePublishedApp(installed[id]).then(function (application) {
-                    return {
-                        application: application,
-                        appdata: localdata[id] || {}
-                    }
-                })
+                var current = installed[id]
+                if (!options || !options.deferPublished) await hydratePublishedApp(current)
+                return {
+                    application: current,
+                    appdata: localdata[id] || {}
+                }
             }
 
-            if (installing[id]) {
-                return installing[id].promise.then(() => {
-                    return hydratePublishedApp(installed[id])
-                }).then(function (application) {
-                    return {
-                        application: application,
-                        appdata: localdata[id] || {}
-                    }
-                }).catch(e => {
-                    return Promise.reject(e)
-                })
-            }
-
-            
             const application = await app.platform.sdk.miniapps.getbyid(id)
 
             
@@ -2847,8 +2849,8 @@ var BastyonApps = function (app) {
             
             return finalApps.filter(app => app.name);
         },
-        applicationall: function (id, cached) {
-            return self.get.application(id).catch(e => {
+        applicationall: function (id, cached, options) {
+            return self.get.application(id, options).catch(e => {
                 return null
             }).then(application => {
                 
@@ -3093,11 +3095,12 @@ var BastyonApps = function (app) {
 
                 proxy = app.api && app.api.get && app.api.get.current && app.api.get.current()
 
-                if (!proxy || !proxy.get || typeof proxy.get.info !== 'function') {
+                if (!proxy || !proxy.direct || proxy.localnodes || !proxy.get || typeof proxy.get.info !== 'function') {
                     return resolve('neveruse')
                 }
 
                 proxy.get.info().then(function (proxyInfo) {
+                    if (app.api.get.current() !== proxy) return resolve('neveruse')
                     resolve(
                         (proxyInfo &&
                             proxyInfo.info &&
@@ -3167,46 +3170,61 @@ var BastyonApps = function (app) {
         })
     }
 
+    var electronDestroyed = false
+    var electronTorPending = null
+    var electronTorKeepAlive = null
+    var isElectronMiniapp = function () {
+        return !window.cordova && typeof _Electron !== 'undefined' && _Electron
+    }
+
     var setElectronSessionProxyTemporary = function (on) {
         return getCurrentTorMode().then(function (mode) {
-            var electron
-            var proxy
-            var direct = true
-
-            if (typeof _Electron === 'undefined' || !_Electron) {
-                return
-            }
-
-            try {
-                electron = require('electron')
-            } catch (e) {
-                return
-            }
-
-            if (!electron || !electron.ipcRenderer) {
-                return
-            }
-
-            proxy = app.api && app.api.get && app.api.get.current && app.api.get.current()
-
-            if (proxy) {
-                direct = !!proxy.direct
-            }
-
-            electron.ipcRenderer.send('electron-toggle-proxy', {
+            var proxy = app.api.get.current()
+            if (on && (electronDestroyed || !miniappTorSocksRefcount || (mode !== 'auto' && mode !== 'always'))) return false
+            if (!on && app.apps && app.apps.isMiniappTorSocksActive()) return false
+            return require('electron').ipcRenderer.invoke('electron-toggle-proxy', {
                 torMode: mode,
-                direct: direct,
-                forceSessionProxy: !!on
+                direct: !!(proxy && proxy.direct && !proxy.localnodes),
+                forceSessionProxy: on && mode === 'auto'
             })
+        }).catch(function () { return false })
+    }
+
+    var acquireElectronTor = function (signal) {
+        if (electronDestroyed || (signal && signal.aborted)) return Promise.resolve(false)
+        miniappTorSocksRefcount++
+
+        if (!electronTorPending) {
+            electronTorPending = getCurrentTorMode().then(function (mode) {
+                if (mode !== 'auto' && mode !== 'always') return false
+                return require('electron').ipcRenderer.invoke('miniapp-tor-ready')
+            }).then(function (ready) {
+                if (!ready || electronDestroyed) return false
+                return setElectronSessionProxyTemporary(true)
+            }).then(function (active) {
+                if (!active) return false
+                miniappTorSocksActive = true
+                // Chromium SOCKS traffic does not pass through the proxy's idle timer.
+                if (!electronTorKeepAlive) electronTorKeepAlive = setInterval(function () {
+                    var proxy = app.api.get.current()
+                    if (!proxy || !proxy.direct || proxy.localnodes) return
+                    require('electron').ipcRenderer.invoke('miniapp-tor-ready').catch(function () {})
+                }, 60000)
+                return true
+            }).catch(function () { return false }).finally(function () {
+                electronTorPending = null
+            })
+        }
+
+        return electronTorPending.then(function (active) {
+            if (active && !electronDestroyed && !(signal && signal.aborted)) return true
+            return releaseMiniappTorSocks().then(function () { return false })
         })
     }
 
     var acquireMiniappTorSocks = function (reason, signal) {
+        if (isElectronMiniapp()) return acquireElectronTor(signal)
         miniappTorSocksRefcount += 1
-
-        if (miniappTorSocksActive && !window.cordova) {
-            return Promise.resolve(true)
-        }
 
         return getCurrentTorMode().then(function (mode) {
             var torRunner
@@ -3250,13 +3268,6 @@ var BastyonApps = function (app) {
                 })
             }
 
-            if (typeof _Electron !== 'undefined' && _Electron) {
-                return setElectronSessionProxyTemporary(true).then(function () {
-                    miniappTorSocksActive = true
-                    return true
-                })
-            }
-
             miniappTorSocksRefcount = Math.max(0, miniappTorSocksRefcount - 1)
             return false
         })
@@ -3269,6 +3280,13 @@ var BastyonApps = function (app) {
 
         if (miniappTorSocksRefcount > 0 || !miniappTorSocksActive) {
             return Promise.resolve()
+        }
+
+        if (isElectronMiniapp()) {
+            miniappTorSocksActive = false
+            clearInterval(electronTorKeepAlive)
+            electronTorKeepAlive = null
+            return setElectronSessionProxyTemporary(false)
         }
 
         return getCurrentTorMode().then(function (mode) {
@@ -3298,13 +3316,12 @@ var BastyonApps = function (app) {
                     )
                 })
             }
-
-            if (typeof _Electron !== 'undefined' && _Electron) {
-                return setElectronSessionProxyTemporary(false)
-            }
         })
     }
 
+    self.isMiniappTorSocksActive = function () {
+        return miniappTorSocksActive
+    }
     self.getCurrentTorMode = getCurrentTorMode
     self.probeUrlNeedsTor = probeUrlNeedsTor
     self.acquireMiniappTorSocks = acquireMiniappTorSocks

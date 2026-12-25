@@ -390,65 +390,6 @@ function initApp() {
 
 }
 
-function installMiniappSdkInterceptor(targetWin) {
-    if (!targetWin || targetWin.isDestroyed()) return;
-
-    const contents = targetWin.webContents;
-    const dbg = contents.debugger;
-
-    const fulfillOrContinue = function(requestId, url) {
-        if (!MiniappSdkServe.isMiniappSdkUrl(url)) {
-            return dbg.sendCommand('Fetch.continueRequest', { requestId: requestId });
-        }
-
-        const source = MiniappSdkServe.readSdkSource();
-        if (!source) {
-            return dbg.sendCommand('Fetch.continueRequest', { requestId: requestId });
-        }
-
-        return dbg.sendCommand('Fetch.fulfillRequest', {
-            requestId: requestId,
-            responseCode: 200,
-            responseHeaders: MiniappSdkServe.cdpResponseHeaders(),
-            body: Buffer.from(source, 'utf8').toString('base64')
-        }).catch(function() {
-            return dbg.sendCommand('Fetch.continueRequest', { requestId: requestId });
-        });
-    };
-
-    const attach = function() {
-        if (!targetWin || targetWin.isDestroyed()) return;
-        if (contents.isDevToolsOpened && contents.isDevToolsOpened()) return;
-
-        try {
-            if (!dbg.isAttached()) dbg.attach('1.3');
-        } catch (e) {
-            return;
-        }
-
-        dbg.sendCommand('Fetch.enable', {
-            patterns: MiniappSdkServe.electronFetchPatterns()
-        }).catch(function() {});
-    };
-
-    if (!contents.__miniappSdkInterceptorBound) {
-        contents.__miniappSdkInterceptorBound = true;
-
-        dbg.on('message', function(event, method, params) {
-            if (method !== 'Fetch.requestPaused' || !params) return;
-            fulfillOrContinue(params.requestId, params.request && params.request.url).catch(function() {});
-        });
-
-        dbg.on('detach', function() {
-            setTimeout(attach, 400);
-        });
-
-        contents.on('devtools-closed', attach);
-    }
-
-    attach();
-}
-
 function createWindow() {
     const screen = require('electron').screen;
     const mainScreen = screen.getPrimaryDisplay();
@@ -658,6 +599,10 @@ function createWindow() {
     }
 
 
+    MiniappSdkServe.installElectronInterceptor(
+        win.webContents.session,
+        MiniappLoopbackGuard.shouldBlockMiniappLoopbackRequest
+    );
     win.loadFile('index_el.html')
 
     electronLocalshortcut.register(win, 'CommandOrControl+Shift+I', () => {
@@ -697,15 +642,6 @@ function createWindow() {
         }
     });
 
-    win.webContents.session.webRequest.onBeforeRequest((details, callback) => {
-        if (MiniappLoopbackGuard.shouldBlockMiniappLoopbackRequest(details)) {
-            callback({ cancel: true });
-            return;
-        }
-
-        callback({});
-    });
-
     win.webContents.session.webRequest.onHeadersReceived({ urls: [] }, (detail, callback) => {
         const xFrameOriginKey = Object.keys(detail.responseHeaders).find(header => String(header).match(/^x-frame-options$/i));
 
@@ -715,10 +651,6 @@ function createWindow() {
 
         callback({ cancel: false, responseHeaders: detail.responseHeaders });
     });
-
-    installMiniappSdkInterceptor(win);
-
-
 
     ipcMain.on('electron-notification-small', async (e, p) => {
         let pathImage = defaultIcon;
@@ -861,51 +793,39 @@ function createWindow() {
         return payload === true;
     };
 
-    ipcMain.on('electron-toggle-proxy', (e, payload) => {
-        const initialRun = torSessionProxyEnabled == null
-        const defaultSession = session.defaultSession;
-        const updaterSession = autoUpdater.netSession;
+    let proxyChange = Promise.resolve();
+    const updateSessionProxy = (e, payload) => {
+        if (!win || e.sender !== win.webContents || e.senderFrame !== win.webContents.mainFrame) return false;
         const isEnabled = shouldEnableTorSessionProxy(payload);
+        proxyChange = proxyChange.then(async () => {
+            if (torSessionProxyEnabled === isEnabled) return isEnabled;
+            const initialRun = torSessionProxyEnabled == null;
+            const proxyConfig = isEnabled ? {
+                proxyRules: 'socks5://127.0.0.1:9250',
+                proxyBypassRules: 'localhost'
+            } : {
+                proxyRules: '',
+                proxyBypassRules: ''
+            };
 
-        if (torSessionProxyEnabled === isEnabled) return;
+            await session.defaultSession.setProxy(proxyConfig);
+            torSessionProxyEnabled = isEnabled;
+            console.log('Default session Tor proxy ' + (isEnabled ? 'ON' : 'OFF'));
+            await autoUpdater.netSession.setProxy(proxyConfig).catch(err => console.error('Updater proxy:', err));
+            if (initialRun) {
+                if (isEnabled) setTimeout(() => autoUpdater.checkForUpdates(), 5 * 60 * 1000);
+                else autoUpdater.checkForUpdates();
+            }
+            return isEnabled;
+        }).catch(err => {
+            console.error('Toggle Tor session proxy:', err);
+            return false;
+        });
+        return proxyChange;
+    };
 
-        const proxyConfig = isEnabled ? {
-            proxyRules: 'socks5://127.0.0.1:9250',
-            proxyBypassRules: 'localhost'
-        } : {
-            proxyRules: '',
-            proxyBypassRules: ''
-        };
-
-        if (isEnabled) {
-            defaultSession.setProxy(proxyConfig).then(() => {
-                torSessionProxyEnabled = true;
-                console.log('Default session Tor proxy ON');
-            }).then(() => {
-                return updaterSession.setProxy(proxyConfig);
-            }).then(() => {
-                console.log('Updater session Tor proxy ON');
-                if (initialRun) {
-                    setTimeout(
-                        () => autoUpdater.checkForUpdates(),
-                        5 * 60 * 1000 //5 minutes delay
-                    );
-                }
-            }).catch(err => console.error('Toggle Tor session proxy:', err));
-        } else {
-            defaultSession.setProxy(proxyConfig).then(() => {
-                torSessionProxyEnabled = false;
-                console.log('Default session Tor proxy OFF');
-            }).then(() => {
-                return updaterSession.setProxy(proxyConfig);
-            }).then(() => {
-                console.log('Updater session Tor proxy OFF');
-                if (initialRun) {
-                    autoUpdater.checkForUpdates();
-                }
-            }).catch(err => console.error('Toggle Tor session proxy:', err));
-        }
-    });
+    ipcMain.on('electron-toggle-proxy', updateSessionProxy);
+    ipcMain.handle('electron-toggle-proxy', updateSessionProxy);
 
     ipcMain.handle('get-desktop-sources', async () => {
         const sources = await desktopCapturer.getSources({
@@ -948,12 +868,18 @@ function createWindow() {
                 fetchFunction: (...args) => this.functions.fetch(...args),
             });
 
+          this.ipc.handle('miniapp-tor-ready', (event) => {
+              if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return false;
+              return this.functions.prepareMiniappTor().catch(() => false);
+          });
+
           this.ipc.handle('AltTransportActive', async (event, url) => {
                 return await this.functions.isAltTransportSet(url);
           });
         }
 
         destroy() {
+          this.ipc.removeHandler('miniapp-tor-ready');
           this.ipc.removeHandler('AltTransportActive');
 
           delete this.functions;

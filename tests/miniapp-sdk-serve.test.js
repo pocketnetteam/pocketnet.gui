@@ -36,9 +36,50 @@ test('Electron main process serves the packaged miniapp SDK', () => {
 	const src = fs.readFileSync(path.join(root, 'tpls/main.js.tpl'), 'utf8')
 
 	assert.ok(src.indexOf("require('./js/lib/apps/sdk-serve.js')") !== -1)
-	assert.ok(src.indexOf('installMiniappSdkInterceptor') !== -1)
-	assert.ok(src.indexOf('Fetch.fulfillRequest') !== -1)
+	const setup = src.indexOf('MiniappSdkServe.installElectronInterceptor(')
+	assert.ok(setup >= 0 && setup < src.indexOf("win.loadFile('index_el.html')"))
 	assert.ok(src.indexOf('shouldBlockMiniappLoopbackRequest') !== -1)
+})
+
+test('only official script GETs use the internal SDK URL', () => {
+	const url = 'https://bastyon.com/js/lib/apps/sdk.js?v=1'
+	const request = { url, resourceType: 'script', method: 'GET' }
+	assert.equal(serve.electronScriptUrl(request), 'bastyon-sdk://local/sdk.js')
+	assert.equal(serve.electronScriptUrl({ ...request, method: 'POST' }), null)
+	assert.equal(serve.electronScriptUrl({ ...request, resourceType: 'xhr' }), null)
+	assert.equal(serve.electronScriptUrl({ ...request, url: url.replace('.com', '.com.example.org') }), null)
+	assert.equal(serve.electronScriptUrl({ ...request, url: url.replace('.com', '.com:8080') }), null)
+	assert.equal(serve.electronScriptUrl({ ...request, url: 'https://constructor/js/lib/apps/sdk.js' }), null)
+})
+
+test('Electron protocol serves only the packaged SDK and registers once per session', async () => {
+	let respond
+	const protocol = { handle(scheme, handler) {
+		assert.equal(scheme, 'bastyon-sdk')
+		assert.equal(respond, undefined)
+		respond = handler
+	} }
+	assert.ok(serve.registerElectronProtocol(protocol))
+	assert.ok(serve.registerElectronProtocol(protocol))
+	const request = { url: 'bastyon-sdk://local/sdk.js', method: 'GET' }
+	const response = await respond(request)
+	assert.equal(response.status, 200)
+	assert.equal(await response.text(), serve.readSdkSource())
+	assert.equal(response.headers.get('content-type'), 'application/javascript; charset=utf-8')
+	assert.equal((await respond({ ...request, method: 'POST' })).status, 404)
+	assert.equal((await respond({ ...request, url: 'bastyon-sdk://local/other.js' })).status, 404)
+})
+
+test('Electron 22 buffer protocol returns the same SDK', () => {
+	let respond
+	assert.ok(serve.registerElectronProtocol({ registerBufferProtocol(scheme, handler) {
+		respond = handler
+		return true
+	} }))
+	respond({ method: 'GET', url: 'bastyon-sdk://local/sdk.js' }, res => {
+		assert.equal(res.data.toString(), serve.readSdkSource())
+	})
+	respond({ method: 'GET', url: 'bastyon-sdk://local/anything' }, res => assert.ok(res.error))
 })
 
 test('Cordova template installs the local miniapp SDK plugin', () => {

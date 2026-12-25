@@ -247,6 +247,8 @@
         <script join src="js/bastyonCalls/bastyonCalls.min.js"></script>
         <script join src="peertube/video-embed.bundle.js"></script>
         <script join src="js/peertube.js"></script>
+        <script join src="js/lib/client/asset-transport.js"></script>
+        <script join src="js/lib/apps/loopback-guard.js"></script>
         <script join src="js/lib/apps/index.js?v=463508547385"></script>
         <script join src="js/lib/client/p2pvideo.js"></script>
         <script join src="js/logger.js"></script>
