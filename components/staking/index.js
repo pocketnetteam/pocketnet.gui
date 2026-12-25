@@ -10,8 +10,7 @@ var staking = (function(){
 
 		var el, info = null, amount = 1000, graph = null, history, stakingClose = null;
 
-			// exchange = 'mercatox'
-			exchange = 'common'
+		var exchange = 'common'
 
 		var market_keys = {
 			'mercatox' : 'last_price',
@@ -144,7 +143,7 @@ var staking = (function(){
 				if(history && history[exchange] && history[exchange].length){
 
 					p = _.filter(history[exchange], function(p){
-						return p
+						return p && p.prices && p.prices['USD']
 					})
 
 					p = _.map(p, function(pn){
@@ -171,8 +170,12 @@ var staking = (function(){
 			loadhistory : function(clbk){ //00
 				self.app.api.fetch('exchanges/history').then(result => {
 
-					history = result.prices
+					history = deep(result, 'prices') || {}
 
+
+					if(clbk) clbk()
+				}).catch(function(){
+					history = {}
 
 					if(clbk) clbk()
 				})
@@ -333,20 +336,23 @@ var staking = (function(){
 					var prevprice = calc.prevprice(0, currency)
 	
 	
-					var change = {
-						value : 0,
-						percent : 0
-					}
+					var change = {}
+					var latest = history && history[exchange] && history[exchange][history[exchange].length - 1]
+					var dailyChange = latest && deep(latest.prices[currency], 'data.change')
 	
 					if (price){
 						text = currencies[currency].view(price)
 					}
 	
-					if (prevprice && price){
+					if (price && typeof dailyChange === 'number' && isFinite(dailyChange)){
+						change.value = dailyChange
+						change.percent = dailyChange / 100
+					}
+					else if (prevprice && price){
 						var v = price - prevprice
 	
 						change.value = v
-						change.percent = v / price
+						change.percent = v / prevprice
 					}
 	
 					if (currency === 'USD'){

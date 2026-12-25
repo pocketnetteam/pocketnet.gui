@@ -21,7 +21,7 @@ var Exchanges = function(){
         //'bilaxy' : 'https://newapi.bilaxy.com/v1/ticker/24hr',
         //'bitforex' : 'https://www.bitforex.com/server/market.act?cmd=searchTickers&type=all',
         'digifinex' : 'https://openapi.digifinex.vip/v3/ticker',
-        'coingecko' : 'https://api.coingecko.com/api/v3/coins/pocketcoin/tickers',
+        'coingecko' : 'https://api.coingecko.com/api/v3/simple/price?ids=pocketcoin&vs_currencies=usd&include_24hr_change=true',
     }
 
     var followInterval = null
@@ -100,38 +100,25 @@ var Exchanges = function(){
             },
 
             coingecko : function(){
-                /**
-                 * This function is based on Coingecko price medium calculation
-                 * to maximally fit the CoinGecko rate. Read more here
-                 * https://www.coingecko.com/en/methodology
-                 *
-                 * @param tickers
-                 * @return {number}
-                 */
-                function calculateCryptoPrice(tickers) {
-                    let totalVolume = 0, totalPrice = 0
-                    tickers.forEach(ticker => (totalVolume += ticker.volume))
-                    tickers.forEach(ticker => (totalPrice += ticker.volume * ticker.price))
+                return self.transports.fetch(apis.coingecko).then(function(response) {
+                    if(!response || !response.ok) return Promise.reject('notfound')
 
-                    /** Float point truncation to 6 decimals */
-                    return Math.floor(totalPrice / totalVolume * 1e6) / 1e6;
-                }
+                    return response.json()
+                }).then(function(data) {
+                    var quote = f.deep(data, 'pocketcoin')
 
-                return self.transports.fetch(apis.coingecko).then(async function(response) {
-                    const currency = 'usd'
-                    const data = await response.json()
+                    if(!quote || typeof quote.usd !== 'number' || !isFinite(quote.usd) || quote.usd <= 0){
+                        return Promise.reject('notfound')
+                    }
 
-                    const validTickers = data.tickers.filter(ticker => (!ticker.is_stale && !ticker.is_anomaly))
+                    var price = {price : quote.usd}
 
-                    const formattedTickers = validTickers.map(ticker => ({
-                        volume: ticker.converted_volume[currency],
-                        price: ticker.converted_last[currency],
-                    }))
+                    if(typeof quote.usd_24h_change === 'number' && isFinite(quote.usd_24h_change)){
+                        price.change = quote.usd_24h_change
+                    }
 
-                    const prepared = {
-                        PKOIN_USDT: {
-                            price: calculateCryptoPrice(formattedTickers),
-                        }
+                    var prepared = {
+                        PKOIN_USDT : price
                     }
 
                     return f.getPkoinPrice(prepared, 'price')
@@ -198,10 +185,14 @@ var Exchanges = function(){
 
     self.history = {
         prices : function(){
+            var current = {}
+
             var promises = _.map(self.api.price, function(r, i){
                 return r().then(slice => {
 
                     if(!slice) return Promise.resolve()
+
+                    current[i] = slice
 
                     if(!history.prices[i]) history.prices[i] = []
 
@@ -227,39 +218,28 @@ var Exchanges = function(){
                     }
                 }
 
-                var m = {}
+                // Prefer CoinGecko; only use fresh DigiFinex data as a fallback.
+                _.each(['coingecko', 'digifinex'], function(market){
+                    if(!current[market]) return
 
-                _.each(history.prices, function(v, i){
-                    if (i == 'common') return
+                    _.each(current[market].prices, function(p, currency){
+                        if(common.prices[currency] || !p || !p.data || !p.currency) return
 
-                    if (v.length) {
-                        var pr = v[v.length - 1]
+                        var price = Number(p.data[keys[market]])
 
-                        _.each(pr.prices, function(p, i){
+                        if(!isFinite(price) || price <= 0) return
 
-                            if(p && p.data && p.data.last && p.currency){
-                                m[i] || (m[i] = 0)
+                        var data = {last : price}
 
-                                m[i] ++
+                        if(typeof p.data.change === 'number' && isFinite(p.data.change)){
+                            data.change = p.data.change
+                        }
 
-                                common.prices[i] || (common.prices[i] = {
-                                    currency : p.currency,
-                                    data : {}
-                                })
-
-                                common.prices[i].data.last || (common.prices[i].data.last = 0)
-
-                                common.prices[i].data.last += Number(p.data.last)
-                            }
-
-                        })
-                    }
-                })
-
-                _.each(common.prices, function(p, i){
-                    if(m[i]){
-                        p.data.last = p.data.last / m[i]
-                    }
+                        common.prices[currency] = {
+                            currency : p.currency,
+                            data : data
+                        }
+                    })
                 })
 
                 if(!history.prices.common) history.prices.common = []
