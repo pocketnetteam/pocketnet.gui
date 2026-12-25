@@ -743,7 +743,7 @@ f.getPkoinPrice = function(array, arrkey) {
 
             slice.prices[currency] = {
                 currency : currency,
-                data : pair
+                data : _.clone(pair)
             }
         }
 
@@ -751,10 +751,6 @@ f.getPkoinPrice = function(array, arrkey) {
     
     //делаем объект для USD на основе USDT
     var usd = _.clone(array['PKOIN_USDT'])
-
-    if (typeof highest_price !== Number) {
-        highest_price = parseFloat(highest_price, 10).toFixed(2)
-    } 
 
     usd[arrkey] = highest_price
 
