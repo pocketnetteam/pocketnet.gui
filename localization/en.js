@@ -1224,6 +1224,8 @@ _l.pterror_oauthClientsLocal = "Peertube: Failed to get oAuth information from s
 _l.pterror_pocketnetAuth = "Peertube: Peertube-"+appname+" authorization failed"
 _l.pterror_getToken = "Peertube: Unable to get Token"
 _l.pterror_videonotselected = "Peertube: Video not Selected"
+_l.videoErrorShowDetails = "Show technical details"
+_l.videoErrorHideDetails = "Hide technical details"
 
 
 _l.settingsTranscoding = "On video upload transcode it on my device"

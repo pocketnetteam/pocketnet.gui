@@ -40,6 +40,11 @@ var uploadpeertube = (function () {
 		};*/
 
 		var renders = {
+			errorDetails: function (details) {
+				el.errorDetails.prop('open', false).toggleClass('hidden', !details);
+				el.errorDetails.find('pre').text(details ? JSON.stringify(details, null, 2) : '');
+			},
+
 			quota : function(r){
 				if(r){
 					self.shell({
@@ -159,7 +164,12 @@ var uploadpeertube = (function () {
 
 		}
 
-		var showerror = function(text){
+		var showerror = function(text, failure, operation){
+			renders.errorDetails(failure ? self.app.peertubeHandler.helpers.errorDetails(failure, {
+				operation: operation,
+				host: self.app.peertubeHandler.active()
+			}) : null);
+
 			if(text){
 				el.videoError.text(self.app.localization.e(text));
 				el.videoError.addClass('error-message');
@@ -572,15 +582,13 @@ var uploadpeertube = (function () {
 					processing(false)
 
 					self.app.Logger.error({
-						err: e.text || 'videoUploadError',
+						err: 'videoUploadError',
 						code: 401,
-						payload: {
-							...e,
-							host: self.app.peertubeHandler.active(),
-						},
+						payload: self.app.peertubeHandler.helpers.errorDetails(e),
 					});
 
 					if (!e.cancel) {
+						showerror('pterror_uploaderror', e, 'upload');
 						let message = e.text || findResponseError(e) || 'Video upload error';
 
 						sitemessage(message);
@@ -615,6 +623,7 @@ var uploadpeertube = (function () {
 					],
 
 					success: function (v) {
+						showerror()
 						processing(true)
 
 						var options = {
@@ -652,11 +661,8 @@ var uploadpeertube = (function () {
 						.catch((e = {}) => {
 
 							self.app.Logger.error({
-								err: e.text || 'videoImportError',
-								payload: {
-									...e,
-									host: self.app.peertubeHandler.active(),
-								},
+								err: 'videoImportError',
+								payload: self.app.peertubeHandler.helpers.errorDetails(e),
 								code: 402,
 							});
 
@@ -665,6 +671,7 @@ var uploadpeertube = (function () {
 							processing(false)
 
 							if (!e.cancel) {
+								showerror('pterror_uploaderror', e, 'import');
 								var message = e.text || findResponseError(e) || `Uploading error`;
 								sitemessage(message);
 							}
@@ -741,8 +748,9 @@ var uploadpeertube = (function () {
 
 				globalpreloader(true, true);
 
-				self.app.peertubeHandler.api.user
-					.me()
+				Promise.resolve().then(function () {
+					return self.app.peertubeHandler.api.user.me();
+				})
 					.then((res) => {
 						
 
@@ -758,14 +766,14 @@ var uploadpeertube = (function () {
 					})
 					.catch((e = {}) => {
 
-						console.error(e)
-
-						if(e.response) e = e.response
+						error = self.app.peertubeHandler.helpers.errorDetails(e, {
+							operation: 'initialization',
+							host: self.app.peertubeHandler.active()
+						});
 
 						self.app.peertubeHandler.clear()
 
-						data.e = e.response || e;
-						error = true;
+						data.e = error;
 						hasAccess = false
 
 						clbk(data);
@@ -830,6 +838,7 @@ var uploadpeertube = (function () {
 				el.videoWallpaper = el.c.find('.upload-video-wallpaper');
 
 				el.videoError = el.c.find('.file-type-error');
+				el.errorDetails = el.c.find('.video-error-details');
 				el.wallpaperError = el.c.find('.wallpaper-type-error');
 
 				el.videoLabel = el.c.find('.upload-video-file-label');
@@ -851,6 +860,7 @@ var uploadpeertube = (function () {
 
 				
 
+				renders.errorDetails(error);
 				make()
 
 				

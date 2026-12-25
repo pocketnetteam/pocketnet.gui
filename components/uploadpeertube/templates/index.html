@@ -37,6 +37,10 @@
                     </div>
                   </div>
                 </div>
+                <details class="video-error-details hidden">
+                  <summary><span class="show-details"><%- e('videoErrorShowDetails') %></span><span class="hide-details"><%- e('videoErrorHideDetails') %></span></summary>
+                  <pre></pre>
+                </details>
                 <% if(((deep(app,
                 'platform.real.'+user.address.value.toString('hex')) ||
                 window.testpocketnet) && !isMobile()) && !isAudio) {%>
@@ -113,6 +117,10 @@
 
         <div class="work">
           <div class="videoContainer videoErrorContainer" elementsid="videocabineterror"></div>
+          <details class="video-error-details hidden">
+            <summary><span class="show-details"><%- e('videoErrorShowDetails') %></span><span class="hide-details"><%- e('videoErrorHideDetails') %></span></summary>
+            <pre></pre>
+          </details>
         </div>
 
       </div>

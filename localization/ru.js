@@ -1038,6 +1038,8 @@ _l.pterror_oauthClientsLocal = "Не удалось получить инфор�
 _l.pterror_pocketnetAuth = "Авторизация не удалась"
 _l.pterror_getToken = "Невозможно получить токен"
 _l.pterror_videonotselected = "Видео не выбрано"
+_l.videoErrorShowDetails = "Показать технические детали"
+_l.videoErrorHideDetails = "Скрыть технические детали"
 
 _l.period = "Период";
 _l.periodday = "Один день";
