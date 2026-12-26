@@ -42,6 +42,9 @@ var LocalNodeManager = function (options) {
 			'disableWss',
 			'maxReconnectAttempts',
 			'service',
+			'now',
+			'setTimeout',
+			'clearTimeout',
 		]
 		var i
 		var key
@@ -69,7 +72,7 @@ var LocalNodeManager = function (options) {
 	var bestapplyMs =
 		typeof options.bestapplyInterval === 'number'
 			? options.bestapplyInterval
-			: 5000
+			: (constants && constants.BESTAPPLY_INTERVAL_MS) || 60000
 	var clockNow =
 		options.now ||
 		function () {
@@ -99,15 +102,12 @@ var LocalNodeManager = function (options) {
 		typeof options.waitReadyMs === 'number'
 			? options.waitReadyMs
 			: (constants && constants.WAIT_READY_MS) || 30000
-	var waitReadyIntervalMs =
-		typeof options.waitReadyIntervalMs === 'number'
-			? options.waitReadyIntervalMs
-			: (constants && constants.WAIT_READY_INTERVAL_MS) || 30
+	var healthRetryMs = (constants && constants.HEALTH_RETRY_MS) || 15000
 	var seedEnv = options.seedEnv || options.app || null
 	var loadSeedsOnInit = options.loadSeeds !== false
 	var loadCatalogOnInit = options.loadCatalog !== false
 	var probeHealthOnInit = options.probeHealth !== false
-	var discoverOnInit = options.discoverOnInit !== false
+	var discoverOnInit = options.discoverOnInit != null ? options.discoverOnInit : probeHealthOnInit
 	var closeStoreOnDestroy = options.closeStoreOnDestroy !== false
 	var healthTimeoutMs =
 		typeof options.healthTimeout === 'number'
@@ -167,6 +167,13 @@ var LocalNodeManager = function (options) {
 		[]
 
 	var bestapplyTimer = null
+	var destroyed = false
+	var suspended = false
+	var cycle = 0
+	var controller = null
+	var retryAfter = 0
+	var readyWait = null
+	var catalogPromise = null
 	/** idle | probing | done */
 	var healthState = 'idle'
 	var healthStartedAt = 0
@@ -294,13 +301,16 @@ var LocalNodeManager = function (options) {
 	}
 
 	/**
-	 * Create + add a LocalNode from options (sets manager reference).
+	 * Create a LocalNode without adding unverified candidates to the catalog.
 	 * Inherits manager WebSocket / Wss / tls / disableWss when unset on node.
 	 */
-	self.createNode = function (nodeOptions) {
-		var node
+	self.createCandidate = function (nodeOptions) {
 		if (!NodeCtor) throw new Error('LocalNodeManager: LocalNode constructor required')
-		node = new NodeCtor(mergeNodeOptions(nodeOptions), self)
+		return new NodeCtor(mergeNodeOptions(nodeOptions), self)
+	}
+
+	self.createNode = function (nodeOptions) {
+		var node = self.createCandidate(nodeOptions)
 		return self.add(node) || node
 	}
 
@@ -309,7 +319,7 @@ var LocalNodeManager = function (options) {
 	 */
 	self.reservice = function () {
 		ensureUtil().each(self.nodes, function (node) {
-			if (node && node.inited && typeof node.reservice === 'function') {
+			if (node && node.inited && node.allowRpc && typeof node.reservice === 'function') {
 				node.reservice()
 			}
 		})
@@ -324,7 +334,7 @@ var LocalNodeManager = function (options) {
 
 	self.initednodeswithrating = function () {
 		return ensureUtil().filter(self.nodes, function (n) {
-			return n && n.inited && n.statistic && n.statistic.rating() > 0
+			return n && n.inited && n.allowRpc && n.statistic && n.statistic.rating() > 0
 		})
 	}
 
@@ -367,45 +377,34 @@ var LocalNodeManager = function (options) {
 
 	self.selectbest = function () {
 		var u = ensureUtil()
-		var canuse = u.filter(self.initednodes(), function (node) {
-			return node.export().canuse
-		})
+		var canuse = self.canuseNodes()
 		var best = u.maxBy(canuse, function (node) {
 			return node.statistic.rating()
 		})
 
 		if (!best || !best.statistic.rating()) {
-			best = self.initednodes()[0] || null
+			best = canuse[0] || null
 		}
 
 		return best || null
 	}
 
 	self.bestapply = function () {
-		var prev = self.bestnode
 		var node = self.selectProbability()
 		if (node) {
 			self.bestnode = node.key
 			self.bestnodeheight = node.height()
-			// Fresh service socket when sticky best changes (Phase 11).
-			if (
-				prev &&
-				prev !== self.bestnode &&
-				node.inited &&
-				typeof node.reservice === 'function'
-			) {
-				node.reservice()
-			}
 		}
 		return node || null
 	}
 
 	self.startBestapply = function () {
-		if (bestapplyTimer != null) return self
+		if (suspended || bestapplyTimer != null) return self
 		if (bestapplyMs <= 0) return self
 
 		bestapplyTimer = clockInterval(function () {
 			// Electron find interval: keep probing until MIN_NODES_COUNT canuse.
+			if (suspended || healthPromise) return
 			self.findTick().catch(function () {})
 		}, bestapplyMs)
 
@@ -513,6 +512,7 @@ var LocalNodeManager = function (options) {
 				  }
 
 		return store.loadAll(bchain).then(function (docs) {
+			if (destroyed) return []
 			var u = ensureUtil()
 			var shuffled =
 				typeof u.shuffle === 'function'
@@ -568,7 +568,7 @@ var LocalNodeManager = function (options) {
 
 	self.canuseNodes = function () {
 		return ensureUtil().filter(self.nodes, function (n) {
-			return n && n.export && n.export().canuse
+			return n && n.inited && n.allowRpc && !n.backward && n.export && n.export().canuse
 		})
 	}
 
@@ -740,6 +740,9 @@ var LocalNodeManager = function (options) {
 		var working
 
 		if (!node || node.inited) return false
+		// A failed getnodeinfo also increments eventsCount. Such seeds must
+		// remain eligible for the next probe instead of starting a socket.
+		if (node.allowRpc === false && !node.alwaysrun) return false
 		if (!node.eventsCount && !node.alwaysrun) return false
 
 		working = self.getWorkingNodes()
@@ -838,7 +841,10 @@ var LocalNodeManager = function (options) {
 	 * @returns {Promise<Array>} nodes that became canuse during this tick's probe
 	 */
 	self.findTick = function () {
+		var run = cycle
+		if (suspended) return Promise.resolve([])
 		var finish = function (connected) {
+			if (run !== cycle) return []
 			try {
 				self.manageNodeBudget()
 			} catch (e) {}
@@ -884,91 +890,65 @@ var LocalNodeManager = function (options) {
 		)
 	}
 
-	/**
-	 * Wait until a usable/rated node appears, or init finishes empty,
-	 * or waitReadyMs elapses (default 30s). Lives entirely in LocalNodeManager —
-	 * Api must not special-case localnodes around this.
-	 *
-	 * Do not treat healthState==='done' as final while cold-start init is still
-	 * running (discoverPeers after seed health): that aborted wait early and
-	 * made ping reject before the 30s window / before peers appeared.
-	 *
-	 * @param {number} [totalMs]
-	 * @returns {Promise<boolean>} true when a rated/canuse node is available
-	 */
-	self.waitreadywithrating = function (totalMs) {
-		var waitMs = typeof totalMs === 'number' ? totalMs : waitReadyMs
-		var intervalMs = waitReadyIntervalMs
-		var finished = false
-		var timerId = null
-		var elapsed = 0
+	// All callers share one deadline. Health and discovery notify directly
+	// instead of starting a 30ms polling loop for every concurrent request.
+	var finishWait = function (ok) {
+		var wait = readyWait
+		if (!wait) return
+		readyWait = null
+		clockClearTimeout(wait.timer)
+		wait.resolve(ok)
+	}
 
-		if (self.hasRatedNode()) {
-			return Promise.resolve(true)
+	self.waitreadywithrating = function (totalMs, demand) {
+		if (suspended) return Promise.resolve(false)
+		if (self.hasRatedNode()) return Promise.resolve(true)
+		var initializing = initPromise && !ready
+		if (!initializing && !healthPromise && (demand || (ready && probeHealthOnInit))) {
+			self.probeSeedsHealth().catch(function () {})
 		}
+		if (!initializing && !healthPromise) return Promise.resolve(false)
+		if (readyWait) return readyWait.promise
 
-		// Nothing in flight — fail fast (empty catalog / init never started).
-		if (!initPromise && healthState !== 'probing') {
-			return Promise.resolve(false)
-		}
-
-		return new Promise(function (resolve) {
-			var settle = function (ok) {
-				if (finished) return
-				finished = true
-				if (timerId != null) clockClearTimeout(timerId)
-				timerId = null
-				resolve(ok === true)
-			}
-
-			var check = function () {
-				if (self.hasRatedNode()) {
-					settle(true)
-					return true
-				}
-				// Full cold-start finished (seeds + health + discovery).
-				if (ready) {
-					settle(self.hasRatedNode())
-					return true
-				}
-				// Standalone health probe finished with nothing usable (no init).
-				if (healthState === 'done' && !initPromise) {
-					settle(self.hasRatedNode())
-					return true
-				}
-				return false
-			}
-
-			var schedule = function () {
-				timerId = clockTimeout(function () {
-					if (finished) return
-					elapsed += intervalMs
-					if (check()) return
-					// Hard cap: success or waitReadyMs (30s) — including during init.
-					if (elapsed >= waitMs) {
-						settle(self.hasRatedNode())
-						return
-					}
-					schedule()
-				}, intervalMs)
-			}
-
-			if (check()) return
-
-			// Wake when cold-start init settles (IDB + seeds + health + discovery).
-			if (initPromise && typeof initPromise.then === 'function') {
-				initPromise.then(
-					function () {
-						settle(self.hasRatedNode())
-					},
-					function () {
-						settle(self.hasRatedNode())
-					}
-				)
-			}
-
-			schedule()
+		var wait = {}
+		wait.promise = new Promise(function (resolve) {
+			wait.resolve = resolve
+			wait.timer = clockTimeout(function () {
+				finishWait(self.hasRatedNode())
+			}, typeof totalMs === 'number' ? totalMs : waitReadyMs)
 		})
+		readyWait = wait
+		return wait.promise
+	}
+
+	// A suspend invalidates the current scan, even if a WebView/native
+	// callback eventually arrives after the next activation.
+	self.isSuspended = function () {
+		return suspended
+	}
+
+	self.suspend = function () {
+		if (suspended) return
+		suspended = true
+		cycle++
+		self.stopBestapply()
+		finishWait(false)
+		if (controller) controller.abort()
+		controller = null
+		healthPromise = null
+		healthState = 'idle'
+		retryAfter = 0
+		if (!ready) initPromise = null
+		ensureUtil().each(self.nodes, function (node) {
+			if (node.closeService) node.closeService()
+			// Penalties also expire lazily on the next rating read.
+			if (node.penaltyApi) node.penaltyApi.clearTimer()
+		})
+		ensureUtil().each(self.peers, function (node) {
+			node.destroy()
+		})
+		self.peers = {}
+		self.askingpeer = {}
 	}
 
 	var rpcIdCounter = 1
@@ -1042,6 +1022,8 @@ var LocalNodeManager = function (options) {
 	self.requestRpc = function (node, method, parameters, rpcOpts) {
 		var t = self.transport
 		var opts = rpcOpts || {}
+		var run = cycle
+		var received = false
 		var path
 		var url
 		var started
@@ -1050,6 +1032,7 @@ var LocalNodeManager = function (options) {
 		var body
 		var id
 
+		if (suspended) return Promise.reject({ code: -1, message: 'suspended' })
 		if (!node || !node.host) {
 			return Promise.reject({ code: -1, message: 'badnode' })
 		}
@@ -1095,17 +1078,24 @@ var LocalNodeManager = function (options) {
 						id: id,
 				  }
 
+		if (opts.background && !controller && typeof AbortController !== 'undefined') {
+			controller = new AbortController()
+		}
 		return t
 			.request({
 				url: url,
 				method: 'POST',
 				body: body,
 				timeout: timeoutMs,
+				signal: opts.background && controller ? controller.signal : undefined,
 			})
 			.then(function (resBody) {
+				received = true
+				if (run === cycle) node.networkFailures = 0
 				return unwrapJsonRpc(resBody)
 			})
 			.then(function (result) {
+				if (run !== cycle) return result
 				if (typeof node.recordRpcResult === 'function') {
 					node.recordRpcResult({
 						success: true,
@@ -1119,6 +1109,14 @@ var LocalNodeManager = function (options) {
 			.catch(function (err) {
 				var code = mapTransportErrorCode(err)
 				var out
+
+				if (run !== cycle) return Promise.reject(err)
+				// A JSON-RPC error is still a reply from a reachable node.
+				if (!received && !opts.background && node.inited &&
+					(code === 408 || code === 521 || (err && err.code < 0))) {
+					node.networkFailures = (node.networkFailures || 0) + 1
+					if (node.networkFailures >= 2 && node.forget) node.forget()
+				}
 
 				if (typeof node.recordRpcResult === 'function') {
 					node.recordRpcResult({
@@ -1158,6 +1156,7 @@ var LocalNodeManager = function (options) {
 		return self.requestRpc(node, 'getnodeinfo', [], {
 			path: '/public/',
 			timeout: healthTimeoutMs,
+			background: true,
 		})
 	}
 
@@ -1203,9 +1202,13 @@ var LocalNodeManager = function (options) {
 			return false
 		}
 
-		node.init()
 		node.canuse = true
 		node.allowRpc = true
+		// Discovery candidates are admitted (or kept in reserve) as a batch.
+		if (self.peers[node.key] === node) return true
+		node.init()
+		if (self.cache && self.cache.set) self.cache.set('getnodeinfo', [], info, node.key)
+		if (self.nodesmap[node.key] === node) finishWait(true)
 		return true
 	}
 
@@ -1287,15 +1290,17 @@ var LocalNodeManager = function (options) {
 	 * @returns {Promise<Array>} nodes that became canuse
 	 */
 	self.connected = function (nodes) {
+		var run = cycle
 		var expected = self.expectedBchain()
 		var list = nodes || []
 		var connected = []
 
 		return mapPool(list, discoveryConnectParallel, function (node) {
-			if (!node) return null
+			if (!node || suspended || run !== cycle) return null
 
 			return self.requestNodeInfo(node).then(
 				function (info) {
+					if (run !== cycle) return null
 					if (self.applyHealthResult(node, info, expected)) {
 						connected.push(node)
 						return node
@@ -1315,22 +1320,26 @@ var LocalNodeManager = function (options) {
 	 * Ask one inited node for peers → filter unknown → connected → add + store.put.
 	 * @returns {Promise<Array>} newly connected nodes
 	 */
-	self.peernodes = function (node) {
-		if (!node || typeof node.peers !== 'function') {
+	self.peernodes = function (node, budget) {
+		var run = cycle
+		var unknown = []
+		budget = budget || { remaining: self.iniNodeCount }
+		if (suspended || !node || typeof node.peers !== 'function') {
 			return Promise.resolve([])
 		}
 
-		return node.peers().then(function (candidates) {
-			var unknown = []
+		return node.peers(budget.remaining).then(function (candidates) {
 			var i
 			var n
 
-			for (i = 0; i < (candidates || []).length; i++) {
+			if (run !== cycle) return []
+			for (i = 0; i < (candidates || []).length && budget.remaining > 0; i++) {
 				n = candidates[i]
 				if (!n || !n.key) continue
 				if (self.nodesmap[n.key] || self.peers[n.key]) continue
 				self.peers[n.key] = n
 				unknown.push(n)
+				budget.remaining--
 			}
 
 			return self.connected(unknown)
@@ -1338,11 +1347,18 @@ var LocalNodeManager = function (options) {
 			var i
 			var nodeConnected
 
+			if (run !== cycle) return []
 			for (i = 0; i < connected.length; i++) {
 				nodeConnected = connected[i]
 				if (!nodeConnected || !nodeConnected.key) continue
 				self.add(nodeConnected)
 				delete self.peers[nodeConnected.key]
+				if (self.canuseNodes().length < self.minNodesCount) {
+					nodeConnected.init()
+					finishWait(true)
+				} else {
+					nodeConnected.forget()
+				}
 			}
 
 			self.remap()
@@ -1354,13 +1370,20 @@ var LocalNodeManager = function (options) {
 			return persistConnectedNodes(connected).then(function () {
 				return connected
 			})
+		}).finally(function () {
+			ensureUtil().each(unknown, function (candidate) {
+				if (self.peers[candidate.key] !== candidate) return
+				candidate.destroy()
+				delete self.peers[candidate.key]
+			})
 		})
 	}
 
 	/**
 	 * Throttled peernodes ask for one source node (peernodesCheckTime window).
 	 */
-	self.peernodesTime = function (node) {
+	self.peernodesTime = function (node, budget) {
+		var run = cycle
 		var last
 		var key
 
@@ -1379,12 +1402,13 @@ var LocalNodeManager = function (options) {
 		self.askingpeer[key] = true
 
 		return self
-			.peernodes(node)
+			.peernodes(node, budget)
 			.then(function (connected) {
-				self.askedpeerssuccess[key] = clockNow()
+				if (run === cycle) self.askedpeerssuccess[key] = clockNow()
 				return connected
 			})
 			.finally(function () {
+				if (run !== cycle) return
 				self.askedpeers[key] = clockNow()
 				delete self.askingpeer[key]
 			})
@@ -1397,6 +1421,8 @@ var LocalNodeManager = function (options) {
 	 * @returns {Promise<Array>} flattened newly connected nodes
 	 */
 	self.peerAllNodesTime = function (nodes) {
+		var run = cycle
+		var budget = { remaining: self.iniNodeCount }
 		var sources
 		var askedsuccess = 0
 		var key
@@ -1419,9 +1445,7 @@ var LocalNodeManager = function (options) {
 
 		sources = nodes
 		if (!sources || !sources.length) {
-			sources = ensureUtil().filter(self.nodes, function (n) {
-				return n && (n.canuse || (n.export && n.export().canuse) || n.inited)
-			})
+			sources = self.canuseNodes()
 		}
 
 		batch = (
@@ -1435,7 +1459,8 @@ var LocalNodeManager = function (options) {
 		return batch
 			.reduce(function (chain, source) {
 				return chain.then(function () {
-					return self.peernodesTime(source).then(
+					if (run !== cycle || !budget.remaining) return added
+					return self.peernodesTime(source, budget).then(
 						function (connected) {
 							for (i = 0; i < (connected || []).length; i++) {
 								added.push(connected[i])
@@ -1459,27 +1484,27 @@ var LocalNodeManager = function (options) {
 	}
 
 	/**
-	 * Probe not-yet-inited nodes via getnodeinfo in batches of iniNodeCount until
-	 * canuse reaches MIN_NODES_COUNT or every current uninited candidate was tried
-	 * once this call (failed stay uninited for a later find/probe retry).
+	 * Cold start may try the entire catalog once. Later passes sample at most
+	 * iniNodeCount candidates and only fill vacancies in the working set.
 	 * Concurrent callers share one in-flight promise.
 	 * @returns {Promise<Array>} nodes that became canuse during this probe
 	 */
 	self.probeSeedsHealth = function () {
+		var run = cycle
 		var u
 		var expected
 		var connected
-		var tried
+		var candidates
 		var min
 
 		if (healthPromise) {
 			return healthPromise
 		}
+		if (suspended || clockNow() < retryAfter) return Promise.resolve([])
 
 		u = ensureUtil()
 		expected = self.expectedBchain()
 		connected = []
-		tried = {}
 		min = self.minNodesCount || 3
 
 		if (!self.transport || typeof self.transport.request !== 'function') {
@@ -1489,19 +1514,25 @@ var LocalNodeManager = function (options) {
 
 		healthState = 'probing'
 		healthStartedAt = clockNow()
+		candidates = u.filter(self.nodes, function (node) {
+			return node && !node.inited
+		})
+		if (u.shuffle) candidates = u.shuffle(candidates, random)
+		if (ready) candidates = candidates.slice(0, self.iniNodeCount || 5)
 
 		var probeBatch = function (slice) {
 			return Promise.all(
 				u.map(slice, function (node) {
 					return self.requestNodeInfo(node).then(
 						function (info) {
+							if (run !== cycle) return null
 							if (self.applyHealthResult(node, info, expected)) {
 								connected.push(node)
 							}
 							return node
 						},
 						function () {
-							// Failures already recorded statistic/penalty; leave canuse false.
+							if (run === cycle) node.allowRpc = false
 							return null
 						}
 					)
@@ -1510,44 +1541,20 @@ var LocalNodeManager = function (options) {
 		}
 
 		var round = function () {
-			var candidates
-			var slice
-			var i
-			var key
-
-			if (self.canuseNodes().length >= min) {
+			var needed = min - self.canuseNodes().length
+			if (run !== cycle || needed <= 0 || !candidates.length) {
 				return Promise.resolve(connected)
 			}
 
-			candidates = u.filter(self.nodes, function (n) {
-				if (!n || n.inited) return false
-				key = n.key || n.host + ':' + n.port
-				return !tried[key]
-			})
-
-			if (!candidates.length) {
-				return Promise.resolve(connected)
-			}
-
-			slice = (
-				typeof u.shuffle === 'function'
-					? u.shuffle(candidates, random)
-					: candidates
-			).slice(0, self.iniNodeCount || 5)
-
-			for (i = 0; i < slice.length; i++) {
-				key = slice[i].key || slice[i].host + ':' + slice[i].port
-				tried[key] = true
-			}
-
-			return probeBatch(slice).then(function () {
-				return round()
-			})
+			var slice = candidates.splice(0, Math.min(needed, self.iniNodeCount || 5))
+			return probeBatch(slice).then(round)
 		}
 
 		healthPromise = round()
 			.then(function () {
+				if (run !== cycle) return []
 				healthState = 'done'
+				if (!self.hasUsableNode()) retryAfter = clockNow() + healthRetryMs
 				if (connected.length) {
 					self.bestapply()
 					self.bestnodesapply()
@@ -1557,11 +1564,13 @@ var LocalNodeManager = function (options) {
 				})
 			})
 			.catch(function (err) {
-				healthState = 'done'
+				if (run === cycle) healthState = 'done'
 				throw err
 			})
 			.finally(function () {
+				if (run !== cycle) return
 				healthPromise = null
+				if (ready || !initPromise) finishWait(self.hasRatedNode())
 			})
 
 		return healthPromise
@@ -1574,17 +1583,22 @@ var LocalNodeManager = function (options) {
 	 * Deduped: concurrent callers share one initPromise (ping can await it).
 	 */
 	self.init = function () {
-		var chain
+		var run = cycle
+		if (destroyed) return Promise.reject({ code: -1, message: 'closed' })
+		if (suspended) {
+			suspended = false
+			self.reservice()
+			if (ready) self.startBestapply()
+		}
 
 		if (initPromise) return initPromise
 
 		ready = false
-		chain = self.purgeBadVersions().catch(function () {
+		catalogPromise = catalogPromise || self.purgeBadVersions().catch(function () {
 			return 0
 		})
-
-		initPromise = chain
 			.then(function () {
+				if (destroyed) return []
 				if (loadSeedsOnInit) {
 					self.loadSeeds()
 				}
@@ -1597,7 +1611,11 @@ var LocalNodeManager = function (options) {
 
 				return []
 			})
+
+		initPromise = catalogPromise
 			.then(function () {
+				if (run !== cycle) return []
+				if (healthPromise) return healthPromise
 				if (probeHealthOnInit) {
 					return self.probeSeedsHealth()
 				}
@@ -1606,6 +1624,7 @@ var LocalNodeManager = function (options) {
 				return []
 			})
 			.then(function () {
+				if (run !== cycle) return []
 				self.remap()
 				self.bestapply()
 				self.bestnodesapply()
@@ -1619,15 +1638,20 @@ var LocalNodeManager = function (options) {
 				})
 			})
 			.then(function () {
+				if (run !== cycle) return self
 				self.remap()
 				self.bestapply()
 				self.bestnodesapply()
 				self.startBestapply()
 				ready = true
+				finishWait(self.hasRatedNode())
 				return self
 			})
 			.catch(function (err) {
-				ready = true
+				if (run !== cycle) return self
+				initPromise = null
+				catalogPromise = null
+				finishWait(false)
 				throw err
 			})
 
@@ -1638,7 +1662,9 @@ var LocalNodeManager = function (options) {
 		var store = self.store
 		var closePromise = Promise.resolve()
 
-		self.stopBestapply()
+		destroyed = true
+		self.suspend()
+		catalogPromise = null
 		ensureUtil().each(self.nodes.slice(), function (node) {
 			if (node && typeof node.destroy === 'function') node.destroy()
 		})

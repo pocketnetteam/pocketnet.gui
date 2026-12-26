@@ -107,6 +107,83 @@ test('diagnostics redact credentials, ignore arbitrary or circular payloads and 
 	assert.equal(handler.helpers.errorDetails('x'.repeat(10000)).message.length, 6000)
 })
 
+test('public PeerTube requests do not access token storage', async () => {
+	const { handler } = setup({ localStorage: new Proxy({}, { get() { throw new Error('Storage unavailable') } }) })
+	assert.equal(await handler.api.user.authIfNeed(false, host), undefined)
+	await handler.api.user.getClientId(host)
+})
+
+test('invalid cached tokens restart authorization once and remove only the affected account and host', async () => {
+	const key = 'token_public-address_' + host
+	for (const raw of ['broken json', 'null', 'false', '42', '[]', '{}',
+		JSON.stringify({ access_token: 'old', refresh_token: 'old', expires_in: 'invalid' }),
+		JSON.stringify({ access_token: '', refresh_token: 'old', expires_in: Date.now() }),
+		JSON.stringify({ access_token: 'old', expires_in: Date.now() })]) {
+		const storage = { [key]: raw, token_other_account: 'preserve-token', preference: 'preserve-setting' }
+		const { handler } = setup({ localStorage: storage })
+		let attempts = 0
+		handler.api.user.auth = async (actualHost, renew) => {
+			attempts++
+			assert.equal(actualHost, host)
+			assert.equal(renew, true)
+			assert.equal(storage[key], undefined)
+			return { access_token: 'fresh' }
+		}
+		assert.equal((await handler.api.user.authIfNeed(true, host, true)).access_token, 'fresh')
+		assert.equal(attempts, 1)
+		assert.equal(storage.token_other_account, 'preserve-token')
+		assert.equal(storage.preference, 'preserve-setting')
+	}
+})
+
+test('valid tokens are reused and expired tokens follow the existing renewal path', async () => {
+	const key = 'token_public-address_' + host
+	const valid = { access_token: 'cached', refresh_token: 'refresh', expires_in: Math.floor(Date.now() / 1000) + 3600 }
+	const storage = { [key]: JSON.stringify(valid) }
+	const { handler } = setup({ localStorage: storage })
+	let attempts = 0
+	const fresh = { access_token: 'fresh' }
+	handler.api.user.auth = async () => { attempts++; return fresh }
+	assert.deepEqual(JSON.parse(JSON.stringify(await handler.api.user.authIfNeed(true, host))), valid)
+	assert.equal(attempts, 0)
+	storage[key] = JSON.stringify({ ...valid, expires_in: 1 })
+	assert.equal(await handler.api.user.authIfNeed(true, host), fresh)
+	assert.equal(attempts, 1)
+})
+
+test('corruption also clears the in-memory session and completes a fresh auth handshake', async () => {
+	const key = 'token_public-address_' + host
+	const storage = { [key]: JSON.stringify({ access_token: 'stale', refresh_token: 'stale-refresh', expires_in: Date.now() }) }
+	const calls = []
+	const { handler } = setup({
+		localStorage: storage, utcnow: () => new Date(),
+		fetch: async url => {
+			calls.push(url.split('/').pop())
+			const data = url.endsWith('oauth-clients/local') ? { client_id: 'id', client_secret: 'secret' }
+				: url.endsWith('/token') ? { access_token: 'fresh', refresh_token: 'fresh-refresh', expires_in: 3600, refresh_token_expires_in: 7200 }
+				: { videoChannels: [{ id: 1 }], videoQuotaDaily: 100 }
+			return { ok: true, status: 200, text: async () => JSON.stringify(data) }
+		},
+		axios: Object.assign(async () => { calls.push('blockChainAuth'); return { data: { externalAuthToken: 'auth', username: 'user' } } }, { CancelToken: function () {} })
+	})
+	assert.equal((await handler.api.user.authIfNeed(true, host)).access_token, 'stale')
+	storage[key] = 'broken json'
+	assert.equal((await handler.api.user.me()).channelId, 1)
+	assert.deepEqual(calls, ['local', 'blockChainAuth', 'token', 'me'])
+	assert.equal(JSON.parse(storage[key]).access_token, 'fresh')
+	assert.equal((await handler.api.user.authIfNeed(true, host)).access_token, 'fresh')
+})
+
+test('a failed fresh auth after token corruption is returned without retries', async () => {
+	const key = 'token_public-address_' + host
+	const storage = { [key]: 'broken json' }
+	let attempts = 0
+	const { handler } = setup({ localStorage: storage, fetch: async () => { attempts++; throw new TypeError('Failed to fetch') } })
+	await assert.rejects(handler.api.user.me(), failure => failure.details.type === 'Network')
+	assert.equal(attempts, 1)
+	assert.equal(storage[key], undefined)
+})
+
 function uploadModule(handler, me) {
 	let essense
 	const app = {
@@ -181,4 +258,30 @@ test('upload page uses a text-only diagnostic view, initially collapsed, and cle
 	assert.equal(details.classes.has('hidden'), true)
 	assert.equal(details.find('pre').textValue, '')
 	assert.equal(root.find('.file-type-error').textValue, 'videoSelectError')
+})
+
+test('the upload form distinguishes network, browser and server failures from authorization denials', async () => {
+	const scenarios = [
+		[Object.assign(new TypeError('Failed to fetch'), { status: 0 }), 'videoErrorInitNetwork'],
+		[Object.assign(new Error('Timed out'), { name: 'AbortError' }), 'videoErrorInitNetwork'],
+		[{ code: 'host' }, 'videoErrorInitNetwork'],
+		[new ReferenceError('Missing browser feature'), 'videoErrorInitBrowser'],
+		[Object.assign(new SyntaxError('Bad response'), { status: 200 }), 'videoErrorInitServer'],
+		[{ response: { status: 503 } }, 'videoErrorInitServer'],
+		[{ code: 'pocketnetAuth', reason: 'Missing fields in response' }, 'videoErrorInitServer'],
+		[{ response: { status: 401 } }, ''],
+		[{ response: { status: 403 } }, ''],
+		[{}, 'videoErrorInitUnknown']
+	]
+	const render = _.template(source('components/uploadpeertube/templates/index.html'))
+	for (const [failure, message] of scenarios) {
+		const { handler } = setup()
+		const essense = uploadModule(handler, () => Promise.reject(failure))
+		const data = await new Promise(resolve => essense.getdata(resolve, { settings: { essenseData: {} } }))
+		assert.equal(data.errorMessage, message)
+		const html = render({ ...data, module: { map: { id: 'uploadpeertube' } }, e: key => key })
+		assert.equal(html.includes('class="videoContainer videoErrorContainer"'), message === '')
+		if (message) assert.ok(html.includes(message))
+		assert.ok(html.includes('videoErrorShowDetails'))
+	}
 })

@@ -43,6 +43,16 @@ test('_map.js registers rpc-scenarios.js before index.js', () => {
 	assert.ok(index > scenarios)
 })
 
+test('text-only feeds do not request the PeerTube catalog', async () => {
+	let calls = 0
+	await LocalNodeRpcScenarios.run('gethierarchicalstrip', {
+		method: 'gethierarchicalstrip',
+		rpc: async () => [{ txid: 'a', type: 'share' }],
+		peertube: { ensureList: async () => { calls++ } },
+	})
+	assert.equal(calls, 0)
+})
+
 test('without enrichment helpers still normalizes array to contents', async () => {
 	const posts = [
 		{ txid: 'a', address: 'addr1', type: 'share' },

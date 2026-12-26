@@ -1271,13 +1271,23 @@ PeerTubePocketnet = function (app) {
 			},
 
 			authIfNeed: function (need, host, renew) {
-				const userAddress = app.user.address.value;
-				const rawUserToken = localStorage[`token_${userAddress}_${host}`];
-
 				if (!need) return Promise.resolve();
 
+				const userAddress = app.user.address.value;
+				var tokenKey = `token_${userAddress}_${host}`;
+				const rawUserToken = localStorage[tokenKey];
+
 				if (rawUserToken) {
-					const userToken = JSON.parse(rawUserToken);
+					var userToken = null;
+					try { userToken = JSON.parse(rawUserToken); } catch (ignore) { }
+
+					if (!userToken || typeof userToken.access_token != 'string' || !userToken.access_token.trim() ||
+						typeof userToken.refresh_token != 'string' || !userToken.refresh_token.trim() ||
+						typeof userToken.expires_in != 'number' || !isFinite(userToken.expires_in)) {
+						delete localStorage[tokenKey];
+						delete sessions[host];
+						return this.auth(host, renew);
+					}
 
 					const currentTime = Math.floor(Date.now() / 1000);
 

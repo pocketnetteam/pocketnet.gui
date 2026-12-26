@@ -92,6 +92,24 @@ var uploadpeertube = (function () {
 		};
 
 		var actions = {
+			getErrorMessage: function (details) {
+				if (details.type == 'Network' || details.type == 'Timeout / aborted' || details.code == 'host') {
+					return 'videoErrorInitNetwork';
+				}
+
+				var status = Number(details.status) || Number(details.code);
+				if (status == 401 || status == 403) return '';
+
+				if (details.type == 'HTTP' || (status > 0 && details.name == 'SyntaxError') ||
+					_.contains(['oauthClientsLocal', 'pocketnetAuth', 'getToken', 'usersMe', 'videoQuotaUsedDaily'], details.code)) {
+					return 'videoErrorInitServer';
+				}
+
+				if (details.type == 'JavaScript') return 'videoErrorInitBrowser';
+
+				return 'videoErrorInitUnknown';
+			},
+
 			getQuota : function(){
 				return self.app.peertubeHandler.api.videos.checkQuota().then((rme) => {
 					
@@ -739,6 +757,7 @@ var uploadpeertube = (function () {
 
 				var data = {
 					hasAccess: false,
+					errorMessage: '',
 					increase: {},
 					isAudio: (typeof ed.isAudio != 'undefined' && ed.isAudio) ? true : false
 				};
@@ -774,6 +793,7 @@ var uploadpeertube = (function () {
 						self.app.peertubeHandler.clear()
 
 						data.e = error;
+						data.errorMessage = actions.getErrorMessage(error);
 						hasAccess = false
 
 						clbk(data);

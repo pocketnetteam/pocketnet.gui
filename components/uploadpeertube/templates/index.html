@@ -116,7 +116,12 @@
       <div>
 
         <div class="work">
-          <div class="videoContainer videoErrorContainer" elementsid="videocabineterror"></div>
+          <% if(errorMessage) { %>
+            <div class="videoErrorHeading"><%- e('videoErrorInitTitle') %></div>
+            <div class="videoErrorBody"><%- e(errorMessage) %></div>
+          <% } else { %>
+            <div class="videoContainer videoErrorContainer" elementsid="videocabineterror"></div>
+          <% } %>
           <details class="video-error-details hidden">
             <summary><span class="show-details"><%- e('videoErrorShowDetails') %></span><span class="hide-details"><%- e('videoErrorHideDetails') %></span></summary>
             <pre></pre>
