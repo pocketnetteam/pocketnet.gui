@@ -164,6 +164,7 @@ var LocalNodeRpcScenarios = (function () {
 					}
 				}
 
+				if (!withVideos.length) return
 				return ensureTrustHosts(peertube).then(function (trustHosts) {
 					videoUrls = []
 					for (i = 0; i < withVideos.length; i++) {

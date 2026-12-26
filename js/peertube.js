@@ -87,7 +87,7 @@ var PeertubeRequest = function (app = {}) {
 					try{
 						v = data ? JSON.parse(data) : {}
 					}catch(e) {
-						return Promise.reject('Unable parse: ' + (data || "Empty data"))
+						return Promise.reject(e)
 					}
 
 					return Promise.resolve(v)
@@ -104,6 +104,10 @@ var PeertubeRequest = function (app = {}) {
 
 				var e = {
 					code: resp.status || 400,
+					status: resp.status || 0,
+					name: r && r.name,
+					message: r && r.message,
+					stack: r && r.stack,
 					text: r,
 				};
 
@@ -173,11 +177,25 @@ PeerTubePocketnet = function (app) {
 		})
 	}
 
-	var error = function (code) {
-		return {
+	var error = function (code, reason, host) {
+		var result = {
 			code: code,
 			text: app.localization.e('pterror_' + code),
+			reason: reason,
 		};
+
+		if (reason) {
+			var method = code == 'usersMe' ? 'me' : code;
+			var meta = getmeta(method, {});
+			result.details = self.helpers.errorDetails(result, {
+				request: method,
+				host: host || activehost,
+				method: meta.method || 'GET',
+				path: meta.path
+			});
+		}
+
+		return result;
 	};
 
 	var sessions = {};
@@ -484,7 +502,7 @@ PeerTubePocketnet = function (app) {
 						})
 						.catch((e) => {
 							if (meta.fullreport) {
-								return e.response;
+								if (e.response) return e.response;
 							}
 
 							//axios.isCancel(e)
@@ -559,7 +577,19 @@ PeerTubePocketnet = function (app) {
 					}
 				});
 			}).catch((e = {}) => {
-				return Promise.reject(e);
+				var failure = _.extend({}, e && typeof e == 'object' ? e : { text: e });
+				_.each(['name', 'message', 'stack'], function (key) {
+					if (e && e[key]) failure[key] = e[key];
+				});
+
+				failure.details = self.helpers.errorDetails(e, {
+					request: method,
+					host: options.host,
+					method: meta.method || 'GET',
+					path: meta.path
+				});
+
+				return Promise.reject(failure);
 			});
 	};
 
@@ -1223,7 +1253,7 @@ PeerTubePocketnet = function (app) {
 
 
 					if (!data.channelId || !data.videoQuotaDaily)
-						return Promise.reject(error('usersMe'));
+						return Promise.reject(error('usersMe', 'Missing channelId or videoQuotaDaily in channel response', options.host));
 
 					data.session = sessions[options.host]
 
@@ -1241,13 +1271,23 @@ PeerTubePocketnet = function (app) {
 			},
 
 			authIfNeed: function (need, host, renew) {
-				const userAddress = app.user.address.value;
-				const rawUserToken = localStorage[`token_${userAddress}_${host}`];
-
 				if (!need) return Promise.resolve();
 
+				const userAddress = app.user.address.value;
+				var tokenKey = `token_${userAddress}_${host}`;
+				const rawUserToken = localStorage[tokenKey];
+
 				if (rawUserToken) {
-					const userToken = JSON.parse(rawUserToken);
+					var userToken = null;
+					try { userToken = JSON.parse(rawUserToken); } catch (ignore) { }
+
+					if (!userToken || typeof userToken.access_token != 'string' || !userToken.access_token.trim() ||
+						typeof userToken.refresh_token != 'string' || !userToken.refresh_token.trim() ||
+						typeof userToken.expires_in != 'number' || !isFinite(userToken.expires_in)) {
+						delete localStorage[tokenKey];
+						delete sessions[host];
+						return this.auth(host, renew);
+					}
 
 					const currentTime = Math.floor(Date.now() / 1000);
 
@@ -1291,7 +1331,7 @@ PeerTubePocketnet = function (app) {
 
 
 						if (!client_id || !client_secret) {
-							return Promise.reject(error('oauthClientsLocal'));
+							return Promise.reject(error('oauthClientsLocal', 'Missing client_id or client_secret in OAuth client response', host));
 						}
 
 						data.client_id = client_id;
@@ -1310,7 +1350,7 @@ PeerTubePocketnet = function (app) {
 					})
 					.then((result = {}) => {
 						if (!result.externalAuthToken || !result.username) {
-							return Promise.reject(error('pocketnetAuth'));
+							return Promise.reject(error('pocketnetAuth', 'Missing externalAuthToken or username in authorization response', host));
 						}
 
 						data.externalAuthToken = result.externalAuthToken;
@@ -1336,7 +1376,7 @@ PeerTubePocketnet = function (app) {
 				return request('getToken', data, options)
 					.then((res) => {
 						if (!res.access_token || !res.refresh_token) {
-							return Promise.reject(error('getToken'));
+							return Promise.reject(error('getToken', 'Missing access_token or refresh_token in token response', options.host));
 						}
 
 						data.access_token = res.access_token;
@@ -1388,6 +1428,63 @@ PeerTubePocketnet = function (app) {
 	};
 
 	self.helpers = {
+		errorDetails: function (e, context) {
+			e = e || {};
+			context = context || {};
+
+			// Project selected fields only: Axios config, headers and auth payloads contain secrets.
+			var details = {};
+			var redact = function (value) {
+				return String(value)
+					.slice(0, 6000)
+					.replace(/\b(Bearer|Basic)\s+[^\s"'<>]+/gi, '$1 [redacted]')
+					.replace(/(\b[\w-]*(?:token|secret|password|passwd|mnemonic|privatekey|private_key|signature|authorization|cookie)[\w-]*["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;&}]+)/gi, '$1[redacted]')
+					.replace(/(https?:\/\/)[^\s\/@]+@/gi, '$1[redacted]@')
+					.replace(/(https?:\/\/[^\s?#)]+)[?#][^\s)]*/gi, '$1');
+			};
+			var add = function (key, value) {
+				if (typeof value == 'string' || typeof value == 'number' || typeof value == 'boolean') {
+					details[key] = redact(value);
+				}
+			};
+			var response = e.response || {};
+			var status = response.status || e.status;
+			var original = e.details || {};
+
+			_.each(['operation', 'request', 'host', 'method', 'path'], function (key) {
+				add(key, original[key] || context[key]);
+			});
+			_.each(['type', 'status', 'code', 'name', 'message', 'reason', 'stack'], function (key) {
+				add(key, original[key] || e[key]);
+			});
+
+			if (typeof status == 'number' && status > 0) add('status', status);
+			if (!details.type) {
+				var name = e.name || (e.text && e.text.name);
+				var network = e.request || status === 0 || /NETWORK|ECONN|ETIMEDOUT/i.test(e.code || '');
+				var type = 'PeerTube';
+				if (name) type = 'JavaScript';
+				if (network) type = 'Network';
+				if (name === 'AbortError' || name === 'TimeoutError') type = 'Timeout / aborted';
+				if (status >= 400) type = 'HTTP';
+				add('type', type);
+			}
+
+			var body = response.data || e.text;
+			if (typeof body == 'string') {
+				try { body = JSON.parse(body); } catch (ignore) { }
+			}
+			if (body && typeof body == 'object') {
+				_.each(['error', 'code', 'message', 'detail', 'reason', 'name'], function (key) {
+					add('response.' + key, body[key]);
+				});
+			} else {
+				add('message', details.message || body || (typeof e == 'string' ? e : ''));
+			}
+
+			return details;
+		},
+
 		base58: {
 			ALPHABET: '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz',
 			ALPHABET_MAP: {},

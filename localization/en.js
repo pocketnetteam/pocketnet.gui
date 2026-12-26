@@ -1224,6 +1224,13 @@ _l.pterror_oauthClientsLocal = "Peertube: Failed to get oAuth information from s
 _l.pterror_pocketnetAuth = "Peertube: Peertube-"+appname+" authorization failed"
 _l.pterror_getToken = "Peertube: Unable to get Token"
 _l.pterror_videonotselected = "Peertube: Video not Selected"
+_l.videoErrorShowDetails = "Show technical details"
+_l.videoErrorHideDetails = "Hide technical details"
+_l.videoErrorInitTitle = "Unable to open the upload form"
+_l.videoErrorInitNetwork = "Could not connect to the video server. Check your connection and try again."
+_l.videoErrorInitBrowser = "An error occurred in the browser while preparing the upload form. Reload the page. See the technical details for more information."
+_l.videoErrorInitServer = "The video server returned an error or an invalid response. Please try again later."
+_l.videoErrorInitUnknown = "Could not prepare the upload form. Try again or view the technical details."
 
 
 _l.settingsTranscoding = "On video upload transcode it on my device"

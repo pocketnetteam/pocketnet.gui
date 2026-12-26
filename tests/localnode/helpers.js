@@ -33,6 +33,9 @@ function createFakeClock(startMs) {
 		now: function () {
 			return now
 		},
+		pendingTimers: function () {
+			return timers.filter(function (t) { return !t.cleared }).length
+		},
 		advance: function (ms) {
 			now += ms
 			runDue()

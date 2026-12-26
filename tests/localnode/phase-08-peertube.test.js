@@ -148,6 +148,23 @@ test('roys upload hides offline-only/special/!upload swarms', async () => {
 	assert.ok(Object.values(specialRoys).indexOf('special.example') !== -1)
 })
 
+test('missing PeerTube catalog backs off after a network error and recovers', async () => {
+	let now = 0
+	let calls = 0
+	const pt = new LocalNodePeertube({
+		now: () => now,
+		listFetch: async () => {
+			if (++calls === 1) throw new Error('offline')
+			return sampleList
+		},
+	})
+	for (let i = 0; i < 10; i++) await pt.ensureList()
+	assert.equal(calls, 1)
+	now += 15000
+	assert.ok((await pt.ensureList()).length)
+	assert.equal(calls, 2)
+})
+
 test('best fail-open to first eligible when probe fails', async () => {
 	const pt = new LocalNodePeertube({
 		listFetch: function () {
@@ -160,6 +177,28 @@ test('best fail-open to first eligible when probe fails', async () => {
 
 	const best = await pt.best({ roy: 'up.example', type: 'upload' })
 	assert.equal(best.host, 'up.example')
+})
+
+test('same video and host probe share work, old video IDs are evicted', async () => {
+	let calls = 0
+	const pt = new LocalNodePeertube({
+		listFetch: async () => sampleList,
+		httpGet: async (host, path) => {
+			calls++
+			return { uuid: path.split('/').pop(), previewPath: '/video.jpg' }
+		},
+	})
+	const video = i => pt.video({ url: 'peertube://up.example/v' + i })
+	await Promise.all(Array.from({ length: 10 }, () => pt.best({ roy: 'up.example' })))
+	await Promise.all(Array.from({ length: 10 }, () => video(0)))
+	assert.equal(calls, 2)
+	for (let i = 1; i <= 200; i++) await video(i)
+	assert.equal(calls, 202)
+	await video(200)
+	assert.equal(calls, 202)
+	await video(0)
+	assert.equal(calls, 203)
+	pt.destroy()
 })
 
 test('best probe picks reachable candidate', async () => {

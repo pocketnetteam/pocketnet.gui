@@ -20,8 +20,12 @@ var LocalNodeConstants = {
 	 */
 	WAIT_READY_MS: 30000,
 
-	/** Poll interval while waiting for a rated/canuse node (proxy16 f.pretry default). */
-	WAIT_READY_INTERVAL_MS: 30,
+	/** Maintain the working set only while the local proxy is in use. */
+	BESTAPPLY_INTERVAL_MS: 60000,
+	IDLE_SUSPEND_MS: 300000,
+
+	/** Avoid rescanning the entire catalog on each RPC during an outage. */
+	HEALTH_RETRY_MS: 15000,
 
 	/** Minimum working/inited nodes to keep (proxy16/ipc.js). */
 	MIN_NODES_COUNT: 3,

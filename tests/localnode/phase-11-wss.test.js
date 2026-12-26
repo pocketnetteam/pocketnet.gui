@@ -179,6 +179,77 @@ test('disconnect closes socket and stops reconnect', () => {
 const LocalNode = require(path.join(root, 'js/lib/client/localnode/node.js'))
 const { createFakeClock } = require('./helpers')
 
+test('rapid open-close uses backoff and an old close cannot tear down the new socket', () => {
+	MockWebSocket.reset()
+	const clock = createFakeClock()
+	const node = new LocalNode(clock.nodeOptions({ host: 'vpn.example', WebSocket: MockWebSocket }))
+	node.init()
+	const sockets = MockWebSocket.instances
+	const first = sockets[0]
+	first.onopen()
+	first.onclose()
+	clock.advance(999)
+	assert.equal(sockets.length, 1)
+	clock.advance(1)
+	sockets[1].onopen()
+	first.onclose()
+	assert.equal(node.wssConnected(), true)
+	sockets[1].onclose()
+	clock.advance(2000)
+	sockets[2].onopen()
+	sockets[2].onclose()
+	clock.advance(59999)
+	assert.equal(sockets.length, 3)
+	node.destroy()
+	clock.advance(60000)
+	assert.equal(sockets.length, 3)
+})
+
+test('persistent outage backs off until a real block arrives', () => {
+	MockWebSocket.reset()
+	const clock = createFakeClock()
+	const node = new LocalNode(clock.nodeOptions({
+		host: 'offline.example', WebSocket: MockWebSocket, maxReconnectAttempts: 0,
+	}))
+	node.init()
+	const sockets = MockWebSocket.instances
+	for (const delay of [60000, 120000, 240000, 300000, 300000]) {
+		const count = sockets.length
+		sockets[count - 1].onclose()
+		clock.advance(delay - 1)
+		assert.equal(sockets.length, count)
+		clock.advance(1)
+		assert.equal(sockets.length, count + 1)
+	}
+	const restored = sockets[sockets.length - 1]
+	restored.onopen()
+	restored.onmessage({ data: { msg: 'new block', height: 4100000, time: 1, hash: 'block' } })
+	restored.onclose()
+	clock.advance(60000)
+	assert.equal(sockets.length, 7)
+	node.destroy()
+	assert.equal(clock.pendingTimers(), 0)
+})
+
+test('stalled handshake and silent open socket expire without heartbeat traffic', () => {
+	MockWebSocket.reset()
+	const clock = createFakeClock()
+	const node = new LocalNode(clock.nodeOptions({ host: 'silent.example', WebSocket: MockWebSocket }))
+	node.init()
+	const sockets = MockWebSocket.instances
+	clock.advance(30000)
+	assert.equal(sockets[0].readyState, 3)
+	clock.advance(1000)
+	sockets[1].onopen()
+	clock.advance(300000)
+	assert.equal(sockets[1].sent.length, 1)
+	assert.equal(node.wssConnected(), false)
+	assert.equal(sockets[1].readyState, 3)
+	node.destroy()
+	clock.advance(300000)
+	assert.equal(sockets.length, 2)
+})
+
 test('addblock advances height and ignores shorter/incomplete blocks', () => {
 	const clock = createFakeClock()
 	const node = new LocalNode(
@@ -358,7 +429,7 @@ test('manager createNode inherits WebSocket; destroy closes all sockets', () => 
 	})
 })
 
-test('bestapply reservice when best node key changes', () => {
+test('bestapply keeps an existing service socket when best node key changes', () => {
 	MockWebSocket.reset()
 	const clock = createFakeClock()
 	const manager = makeWssManager(clock)
@@ -393,8 +464,7 @@ test('bestapply reservice when best node key changes', () => {
 	}
 	manager.bestapply()
 	assert.equal(manager.bestnode, b.key)
-	assert.ok(MockWebSocket.instances.length > before, 'reservice opens a new socket')
-	MockWebSocket.instances[MockWebSocket.instances.length - 1].onopen({})
+	assert.equal(MockWebSocket.instances.length, before)
 	assert.equal(b.wssConnected(), true)
 	return manager.destroy()
 })
