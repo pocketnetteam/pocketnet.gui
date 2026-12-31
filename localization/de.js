@@ -66,6 +66,11 @@ _l.urlsuccesscopied = "Link wurde erfolgreich kopiert"
 _l.confirmkeyLabel = "Bitte bestätigen Sie Ihren Anmeldeschlüssel. Geben Sie den Schlüssel in das Formular ein oder <b>laden Sie den QR Code hoch</b>"
 _l.repeatetocreate = "Wiederholen, um nochmals einen Anmeldeschlüssel zu erzeugen"
 _l.confirmcreate = "Account erstellen"
+_l.accountBackupTitle = "Wiederherstellungsphrase";
+_l.accountBackupHint = "Bewahre diese Wörter in dieser Reihenfolge sicher auf. Wer diese Wortfolge kennt, hat Zugriff auf dein Konto.";
+_l.accountBackupSaved = "Ich habe meine Wiederherstellungsphrase gesichert";
+_l.accountCopyFailed = "Kopieren fehlgeschlagen. Markiere die Wortfolge und kopiere sie manuell.";
+_l.accountSaveFailed = "Das Konto konnte nicht auf diesem Gerät gespeichert werden. Prüfe den freien Speicherplatz und versuche es erneut.";
 
 
 //user activation

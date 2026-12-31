@@ -17,6 +17,8 @@ var accounts = (function(){
 			signin : function(address){
 
 				self.app.platform.sdk.pool.expand(pack, function(expandedPack){
+					if (!expandedPack) return sitemessage(self.app.localization.e('errorreload'))
+
 					var index = _.indexOf(expandedPack.addresses, address);
 
 					if (index > -1){
@@ -36,6 +38,11 @@ var accounts = (function(){
 
 							self.user.signin(_private, function(state){
 
+
+								if (!state || self.app.user.address.value !== address){
+									globalpreloader(false)
+									return sitemessage(self.app.localization.e('errorreload'))
+								}
 
 								var h = ed.href || 'userpage?id=accounts&s=' + makeid()
 								var history = false;
@@ -88,6 +95,8 @@ var accounts = (function(){
 			dumpkey : function(address){
 
 				self.app.platform.sdk.pool.expand(pack, function(expandedPack){
+					if (!expandedPack) return sitemessage(self.app.localization.e('errorreload'))
+
 					var index = _.indexOf(expandedPack.addresses, address);
 
 					if (index > -1){
@@ -127,43 +136,24 @@ var accounts = (function(){
 					inWnd : true,
 
 					essenseData : {
-						success : function(mnemonic){
+						success : function(mnemonic, created, done){
+							var pool = self.app.platform.sdk.pool
 
+							pool.addAccount(id, mnemonic, function(address, error){
+								if (error) return done(error)
 
-							self.app.platform.sdk.pool.expand(pack, function(expandedPack){
-								self.app.platform.sdk.pool.add(expandedPack, mnemonic, function(expandedPack, error){
+								pack = pool.current.packs[id]
+								var active = done()
+								if (!el.addresses) return
 
-									if (error){
+								if (created && active) return actions.signin(address)
 
-										//hasinthispack
-
-										new dialog({
-											html : self.app.localization.e('acc' + error),
-											class : "one zindex"
-										})
-
-									}
-									else
-									{
-										self.app.platform.sdk.pool.export(expandedPack, function(_pack){
-
-											self.app.platform.sdk.pool.current.packs[id] = _pack;
-											self.app.platform.sdk.pool.save()
-
-											pack = _pack
-
-											self.app.platform.sdk.pool.info(_pack, function(){
-												renders.addresses()
-											})
-											
-											
-										});
-
-									}
-
+								renders.addresses()
+								pool.info(pack, function(){
+									if (el.addresses) renders.addresses()
 								})
-							});
-						},
+							})
+						}
 					}
 				})
 

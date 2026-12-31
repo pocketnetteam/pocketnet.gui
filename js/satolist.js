@@ -18756,19 +18756,21 @@ Platform = function (app, listofnodes) {
                             if (self.cryptography.disabled) {
                                 if (clbk)
                                     clbk(null, 'disabledcryptography')
+                                return
                             }
 
                             self.cryptography.api.aeswc.decryption(aeskey, mk, {}, function (decrypted) {
 
 
+                                if (!decrypted) return clbk(null, 'failedkeypair')
                                 _key = decrypted;
 
                                 var pack = {
-                                    addresses: exportedPack.addresses,
+                                    addresses: exportedPack.addresses.slice(),
 
                                     private: [],
 
-                                    aes: exportedPack.aes,
+                                    aes: exportedPack.aes.slice(),
 
                                     _key: _key
                                 }
@@ -18896,9 +18898,9 @@ Platform = function (app, listofnodes) {
                 return false
             },
 
-            add: function (pack, mnemonic, clbk) {
+            add: function (pack, mnemonic, clbk, pool) {
                 var s = self.sdk.pool;
-                var pool = s.get();
+                pool = pool || s.get();
 
                 var keyPair = self.app.user.keysPairFromPrivate(mnemonic)
 
@@ -18940,13 +18942,59 @@ Platform = function (app, listofnodes) {
 
                 this.push(pack, address, mk, pack._key, function () {
 
-                    s.currentMap();
+                    s.currentMap(pool);
 
                     if (clbk)
                         clbk(pack)
 
                 })
 
+            },
+
+            addAccount: function (id, mnemonic, clbk) {
+                var s = self.sdk.pool
+                var current = s.current
+                var original = current && current.packs[id]
+                if (!original) return clbk(null, 'errorreload')
+                if (original.addresses.length >= (window.testpocketnet ? 20 : 5)) return clbk(null, 'max5acc')
+
+                // Stage changes, including any single-address pack merged by add().
+                var pending = { packs: _.clone(current.packs), map: _.clone(current.map) }
+                var owner = self.app.user.address.value
+                var timer = setTimeout(function () {
+                    finish(null, 'errorreload')
+                }, 30000)
+
+                function finish(address, error) {
+                    if (!timer) return
+                    clearTimeout(timer)
+                    timer = null
+                    clbk(address, error)
+                }
+
+                s.expand(original, function (pack) {
+                    if (!timer) return
+                    if (!pack) return finish(null, 'errorreload')
+
+                    s.add(pack, mnemonic, function (added, error) {
+                        if (error) return finish(null, 'acc' + error)
+
+                        var address = added.addresses[added.addresses.length - 1]
+                        s.export(added, function (exported) {
+                            self.app.user.isState(function (state) {
+                                if (!timer) return
+                                if (!state || s.current !== current || current.packs[id] !== original ||
+                                    self.app.user.address.value !== owner || original.addresses.length + 1 !== exported.addresses.length) {
+                                    return finish(null, 'errorreload')
+                                }
+
+                                pending.packs[id] = exported
+                                if (!s.persist(pending)) return finish(null, 'accountSaveFailed')
+                                finish(address)
+                            })
+                        })
+                    }, pending)
+                })
             },
 
             new: function (clbk) {
@@ -19095,9 +19143,9 @@ Platform = function (app, listofnodes) {
                 }
             },
 
-            currentMap: function () {
+            currentMap: function (pool) {
 
-                var c = self.sdk.pool.current;
+                var c = pool || self.sdk.pool.current;
 
                 c.map = {};
 
@@ -19109,28 +19157,25 @@ Platform = function (app, listofnodes) {
 
             },
 
-            save: function (pool) {
+            persist: function (pool) {
+                var s = self.sdk.pool
+                s.currentMap(pool)
+                try {
+                    localStorage['pool'] = JSON.stringify(pool)
+                } catch (e) {
+                    return false
+                }
 
-                var s = self.sdk.pool;
+                s.current = pool
+                return true
+            },
+
+            save: function () {
+                var s = self.sdk.pool
 
                 self.app.user.isState(function (state) {
-
-                    if (state && s.current) {
-
-                        s.currentMap();
-
-                        try {
-                            localStorage['pool'] = JSON.stringify(s.current)
-                        } catch (e) {
-
-                        }
-
-
-
-                    }
-
+                    if (state && s.current) s.persist(s.current)
                 })
-
             }
         },
 

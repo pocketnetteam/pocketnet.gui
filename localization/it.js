@@ -73,6 +73,11 @@ _l.successcopied = "Il testo è stato copiato con successo";
 _l.confirmkeyLabel = "Per favore, conferma la tua chiave privata. Digita la chiave nel modulo o <b>carica il codice QR</b>";
 _l.repeatetocreate = "Ripeti per creare nuovamente la chiave privata";
 _l.confirmcreate = "Crea un account";
+_l.accountBackupTitle = "Frase di recupero";
+_l.accountBackupHint = "Conserva queste parole in ordine in un luogo sicuro. Chiunque conosca la frase può accedere al tuo account.";
+_l.accountBackupSaved = "Ho salvato la frase di recupero";
+_l.accountCopyFailed = "Copia non riuscita. Seleziona la frase e copiala manualmente.";
+_l.accountSaveFailed = "Impossibile salvare l’account sul dispositivo. Controlla lo spazio disponibile e riprova.";
 
 
 //user activation

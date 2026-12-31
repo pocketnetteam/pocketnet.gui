@@ -67,6 +67,11 @@ _l.successcopied = "Text was successfully copied"
 _l.confirmkeyLabel = "Please Confirm Your Private Key. Type Key in form or <b>upload QR code</b>"
 _l.repeatetocreate = "Repeat to create private key again"
 _l.confirmcreate = "Create Account"
+_l.accountBackupTitle = "Recovery phrase";
+_l.accountBackupHint = "Keep these words in order in a safe place. Anyone with this phrase can access your account.";
+_l.accountBackupSaved = "I saved my recovery phrase";
+_l.accountCopyFailed = "Could not copy. Select the phrase and copy it manually.";
+_l.accountSaveFailed = "Could not save the account on this device. Check available storage and try again.";
 
 
 //user activation

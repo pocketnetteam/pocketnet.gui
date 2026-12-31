@@ -61,6 +61,11 @@ _l.urlsuccesscopied = "Lien copié avec succès"
 _l.confirmkeyLabel = "Veuillez confirmer votre clé privée. Saisissez la clé dans le formulaire ou <b>téléchargez le code QR</b>"
 _l.repeatetocreate = "Répétez pour créer à nouveau la clé privée"
 _l.confirmcreate = "Créer un compte"
+_l.accountBackupTitle = "Phrase de récupération";
+_l.accountBackupHint = "Conservez ces mots dans cet ordre en lieu sûr. Toute personne connaissant cette phrase peut accéder à votre compte.";
+_l.accountBackupSaved = "J’ai sauvegardé ma phrase de récupération";
+_l.accountCopyFailed = "Échec de la copie. Sélectionnez la phrase et copiez-la manuellement.";
+_l.accountSaveFailed = "Impossible d’enregistrer le compte sur cet appareil. Vérifiez l’espace disponible et réessayez.";
 
 
 //user activation

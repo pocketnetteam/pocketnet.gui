@@ -906,7 +906,7 @@ var registration = (function(){
 
 			generate : function(clbk){
 
-				if(k.mnemonicKey){
+				if(k.mnemonicKey || k.mk){
 
 					if (clbk)
 						clbk()

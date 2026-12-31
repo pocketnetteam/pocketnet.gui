@@ -59,6 +59,7 @@ This file is the project-specific operating guide for AI coding agents working i
 
 ## Verification
 
+- Run `npm test` after code or test changes and before reporting completion. Keep unit tests passing in the CI environment, which installs only `proxy16` dependencies before running them. If tests fail, investigate and fix the cause, then rerun the suite. Report any checks that could not be run.
 - For docs-only changes, run `git diff --check` and read the final Markdown.
 - For frontend module changes, run a targeted build such as `npm run dev:bastyon` or the relevant `minimize.js` command, then manually verify the affected route in browser/Electron when practical.
 - For full GUI build verification, use `npm run build`.

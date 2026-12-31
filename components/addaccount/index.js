@@ -19,91 +19,102 @@ var addaccount = (function(){
 
 		var el,
 			essenseData,
-			initialParameters;
-		var validation = function(m){
-			return bitcoin.bip39.validateMnemonic(m)
-		};
+			phrase,
+			busy = false;
+
+		var clearPhrase = function(){
+			phrase = null
+			el.phrase.empty()
+			el.saved.prop('checked', false)
+			el.confirm.prop('disabled', true)
+		}
+
+		var submit = function(key, created){
+			if (busy || !el.c || !essenseData.success) return
+
+			busy = true
+			el.c.attr('aria-busy', 'true').find('button, input').prop('disabled', true)
+
+			essenseData.success(key, created, function(error){
+				if (!el.c) return false
+
+				if (error){
+					busy = false
+					el.c.removeAttr('aria-busy').find('button, input').prop('disabled', false)
+					el.confirm.prop('disabled', !el.saved.prop('checked'))
+					sitemessage(self.app.localization.e(error))
+					return false
+				}
+
+				clearPhrase()
+				self.closeContainer()
+				return true
+			})
+		}
 
 		var events = {
-
-		
 			add : function(){
-				var p = {};
-
-				var mnemonicKey = trim(el.login.val());
-
-				if (essenseData.success)
-					essenseData.success(mnemonicKey);
-
-				self.closeContainer()
-				
-
+				if (!phrase && el.login) submit(trim(el.login.val()), false)
 			},
 
+			create : function(){
+				if (busy || phrase) return
+
+				try {
+					phrase = bitcoin.bip39.generateMnemonic()
+				} catch (e) {
+					return sitemessage(self.app.localization.e('errorreload'))
+				}
+
+				el.login.val('')
+				setKeyVisible(false)
+				_.each(phrase.split(' '), function(word){
+					$('<li>').text(word).appendTo(el.phrase)
+				})
+				el.options.hide()
+				el.backup.show()
+				el.backup.find('h2').focus()
+			},
+
+			cancel : function(){
+				if (busy) return
+
+				clearPhrase()
+				el.backup.hide()
+				el.options.show()
+				el.create.focus()
+			}
+		}
+
+		var setKeyVisible = function(visible){
+			el.login.attr('type', visible ? 'text' : 'password')
+			el.c.find('.showPassword')
+				.attr('aria-label', self.app.localization.e(visible ? 'hide' : 'showhiddenComment'))
+				.find('i').toggleClass('fa-eye', !visible).toggleClass('fa-eye-slash', visible)
 		}
 
 		var initEvents = function(p){
-			
-			el.enter.on('click', events.add);
+			el.enter.on('click', events.add)
+			el.create.on('click', events.create)
+			el.backup.find('.cancel').on('click', events.cancel)
+			el.backup.find('.copyPhrase').on('click', function(){
+				if (!phrase || busy) return
+				var copied = copycleartext(phrase)
+				sitemessage(self.app.localization.e(copied ? 'successcopied' : 'accountCopyFailed'))
+			})
+			el.saved.on('change', function(){
+				el.confirm.prop('disabled', !this.checked || busy)
+			})
+			el.confirm.on('click', function(){
+				if (phrase && el.saved.prop('checked')) submit(phrase, true)
+			})
 
-			el.login.on('focus', function() {
-				el.c.find('.uploadFile').addClass('hidden');
-				el.c.find('.showPassword').removeClass('hidden');
-			});
+			el.c.find('.showPassword').on('click', function(){
+				setKeyVisible(el.login.attr('type') === 'password')
+				el.login.focus()
+			})
 
-			el.login.on('blur', function(e) {
-				const focusOnShowPassword = $(e.relatedTarget).is('.showPassword');
-				const val = el.login.val();
-
-				if (focusOnShowPassword) {
-					/**
-					 * If new focus target is ShowPassword button,
-					 * returning focus to the input, so user can
-					 * proceed typing.
-					 */
-					el.login.focus();
-
-					return;
-				}
-
-				if (val.length) {
-					return;
-				}
-
-				el.c.find('.uploadFile').removeClass('hidden');
-				el.c.find('.showPassword').addClass('hidden');
-		    });
-
-			el.c.find('.showPassword').on('click', (e) => {
-				const btnIcon = $(e.currentTarget).find('.icon i');
-				const passwordVal = el.login.val();
-
-				if (btnIcon.is('.fa-eye')) {
-					btnIcon.removeClass('fa-eye');
-					btnIcon.addClass('fa-eye-slash');
-
-					el.login.attr('type', 'text');
-				} else {
-					btnIcon.addClass('fa-eye');
-					btnIcon.removeClass('fa-eye-slash');
-
-					el.login.attr('type', 'password');
-				}
-
-				/**
-				 * When input type is changed, the caret will be
-				 * automatically moved to the start. This
-				 * code returns to the end of input.
-				 *
-				 * Type change is async action, so giving 10ms
-				 * to the DOM to get done the change.
-				 */
-				setTimeout(() => {
-					el.login[0].setSelectionRange(passwordVal.length, passwordVal.length);
-				}, 10);
-			});
-
-	        initUpload({
+			initUpload({
 				el : el.c.find('.uploadFile'),
 
 				notexif : true,
@@ -116,12 +127,16 @@ var addaccount = (function(){
 
 				action : function(file, clbk){
 
+					if (!el.c || busy || phrase) return
+
 					if(file.ext == 'png' || file.ext == 'jpeg' || file.ext == 'jpg'){
 						
 
 						grayscaleImage(file.base64, function(image){
 
 							bfqrscanner.q.callback = function(data){
+
+								if (!el.c || busy || phrase) return
 
 								if(data == 'error decoding QR Code'){
 									sitemessage(self.app.localization.e('filedamaged'))
@@ -164,10 +179,8 @@ var addaccount = (function(){
 					
 				}
 			})
-	       
-		}
 
-		var make = function(){
+			el.c.find('.uploadFile input').attr('aria-label', self.app.localization.e('loadqrcode'))
 		}
 
 		return {
@@ -186,6 +199,7 @@ var addaccount = (function(){
 			},
 
 			destroy : function(){
+				if (el.phrase) clearPhrase()
 				el = {};
 			},
 			
@@ -198,11 +212,14 @@ var addaccount = (function(){
 				el.enter = el.c.find('.enter');
 
 				essenseData = p.essenseData || {};
-				initialParameters = p;
+				el.options = el.c.find('.accountOptions')
+				el.create = el.c.find('.createAccount')
+				el.backup = el.c.find('.accountBackup').hide()
+				el.phrase = el.backup.find('.phrase')
+				el.saved = el.backup.find('.saved')
+				el.confirm = el.backup.find('.confirmAccount')
 
 				initEvents(p);
-
-				make();
 
 				p.clbk(null, p);
 
@@ -223,7 +240,8 @@ var addaccount = (function(){
 			},
 
 			wnd : {
-				class : 'addaccountwnd normalizedmobile maxheight'
+				noButtons : true,
+				class : 'addaccountwnd normalizedmobile withoutButtons'
 			}
 		}
 	};

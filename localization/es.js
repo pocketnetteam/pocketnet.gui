@@ -61,6 +61,11 @@ _l.urlsuccesscopied = "Enlace se copió correctamente"
 _l.confirmkeyLabel = "Confirme su clave privada. Escriba la clave en el campo o <b> cargue el código QR </b>"
 _l.repeatetocreate = "Volver a crear la clave"
 _l.confirmcreate = "Crear cuenta"
+_l.accountBackupTitle = "Frase de recuperación";
+_l.accountBackupHint = "Guarda estas palabras en orden en un lugar seguro. Cualquiera que conozca esta frase podrá acceder a tu cuenta.";
+_l.accountBackupSaved = "He guardado mi frase de recuperación";
+_l.accountCopyFailed = "No se pudo copiar. Selecciona la frase y cópiala manualmente.";
+_l.accountSaveFailed = "No se pudo guardar la cuenta en este dispositivo. Comprueba el espacio disponible e inténtalo de nuevo.";
 
 //user activation
 
