@@ -85,6 +85,7 @@ var LocalNodeWss = (function () {
 				return clearTimeout(id)
 			}
 		var reconnectTimer = null
+		var watchdog = null
 
 		self.closed = false
 		self.node = node || null
@@ -111,6 +112,22 @@ var LocalNodeWss = (function () {
 				clockClearTimeout(reconnectTimer)
 				reconnectTimer = null
 			}
+		}
+
+		var clearWatchdog = function () {
+			if (watchdog != null) clockClearTimeout(watchdog)
+			watchdog = null
+		}
+
+		// VPN changes can leave a WebView socket apparently open indefinitely.
+		// Watch existing traffic without sending additional heartbeat requests.
+		var watch = function (socket, ms) {
+			clearWatchdog()
+			watchdog = clockTimeout(function () {
+				if (ws !== socket || self.closed) return
+				socket.onclose()
+				try { socket.close() } catch (e) {}
+			}, ms)
 		}
 
 		var sendMessage = function (message) {
@@ -156,6 +173,7 @@ var LocalNodeWss = (function () {
 			self.closed = true
 			connecting = false
 			clearReconnectTimer()
+			clearWatchdog()
 
 			if (ws) {
 				try {
@@ -176,14 +194,19 @@ var LocalNodeWss = (function () {
 
 		var attachHandlers = function (socket, user) {
 			socket.onopen = function () {
-				attempt = 0
+				if (ws !== socket || self.closed) return
+				watch(socket, 300000)
 				authorize(user).catch(function () {
-					/* auth send failure still leaves socket open */
+					if (ws !== socket) return
+					socket.onclose()
+					try { socket.close() } catch (e) {}
 				})
 				emit('open')
 			}
 
 			socket.onclose = function () {
+				if (ws !== socket) return
+				clearWatchdog()
 				ws = null
 				connecting = false
 
@@ -196,13 +219,18 @@ var LocalNodeWss = (function () {
 					return
 				}
 
-				self.connect(user)
+				// Opening and immediately closing is not a successful session.
+				reconnectTimer = clockTimeout(function () {
+					reconnectTimer = null
+					self.connect(user)
+				}, Math.min(60000, 1000 * Math.pow(2, attempt - 1)))
 			}
 
 			socket.onmessage = function (e) {
 				var raw = e && e.data
 				var data = {}
 
+				if (ws !== socket || self.closed) return
 				try {
 					data = typeof raw === 'string' ? JSON.parse(raw) : raw || {}
 				} catch (err) {
@@ -210,8 +238,10 @@ var LocalNodeWss = (function () {
 				}
 
 				if (!data || typeof data !== 'object') return
+				watch(socket, 300000)
 
 				if (data.msg == 'new block' && serviceMode) {
+					attempt = 1
 					emit('block', data)
 					if (node && typeof node.addblock === 'function') {
 						node.addblock(data)
@@ -222,8 +252,9 @@ var LocalNodeWss = (function () {
 			}
 
 			socket.onerror = function (e) {
-				emit('error', e)
+				if (ws === socket) emit('error', e)
 			}
+			watch(socket, 30000)
 		}
 
 		self.connect = function (user) {
@@ -232,6 +263,7 @@ var LocalNodeWss = (function () {
 
 			if (self.closed) return self
 			if (ws || connecting) return self
+			clearReconnectTimer()
 
 			url = buildUrl(node, options)
 			self.url = url
@@ -255,6 +287,7 @@ var LocalNodeWss = (function () {
 				connecting = false
 				ws = null
 				emit('error', err)
+				emit('disconnected')
 				return self
 			}
 
@@ -272,7 +305,6 @@ var LocalNodeWss = (function () {
 			if (self.closed) return
 			reconnectTimer = clockTimeout(function () {
 				reconnectTimer = null
-				self.closed = false
 				attempt = 0
 				self.connect(user)
 			}, typeof delayMs === 'number' ? delayMs : 60000)

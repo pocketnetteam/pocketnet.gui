@@ -66,6 +66,11 @@ _l.urlsuccesscopied = "링크가 성공적으로 복사되었습니다"
 _l.confirmkeyLabel = "개인 키를 확인하십시오. 양식에 키를 입력하거나 <b>QR 코드를 업로드 하십시오</b>"
 _l.repeatetocreate = "개인 키를 다시 생성하려면 반복하십시오"
 _l.confirmcreate = "계정 생성"
+_l.accountBackupTitle = "복구 문구";
+_l.accountBackupHint = "이 단어들을 순서대로 안전한 곳에 보관하세요. 이 문구를 아는 사람은 누구나 계정에 접근할 수 있습니다.";
+_l.accountBackupSaved = "복구 문구를 저장했습니다";
+_l.accountCopyFailed = "복사하지 못했습니다. 문구를 선택하여 직접 복사하세요.";
+_l.accountSaveFailed = "이 기기에 계정을 저장할 수 없습니다. 저장 공간을 확인하고 다시 시도하세요.";
 
 
 //user activation

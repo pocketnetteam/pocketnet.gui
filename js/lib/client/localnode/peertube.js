@@ -246,26 +246,34 @@ var LocalNodePeertube = (function () {
 	 * @returns {Promise<Object>} parsed JSON body
 	 */
 	function peertubeHttpGetUrl(url, timeoutMs, injectFetch) {
+		var transport = resolveTransportApi()
+		if (!transport) return Promise.reject({ code: -1, message: 'notransport' })
+		timeoutMs = timeoutMs || 15000
+		return transport.withDeadline(timeoutMs, null, function (control) {
+			return requestUrlJson(url, timeoutMs, injectFetch, control)
+		})
+	}
+
+	function requestUrlJson(url, timeoutMs, injectFetch, control) {
 		var http
 		var doFetch
 		var controller
-		var timer
 
 		if (!url) {
 			return Promise.reject({ code: -1, message: 'url' })
 		}
 
-		timeoutMs = timeoutMs || 15000
 		http = getCordovaHttp()
 
 		if (http && http.sendRequest) {
 			return resolvePeertubeCordovaUrl(url).then(function (requestUrl) {
+				if (control.stopped) return
 				return new Promise(function (resolve, reject) {
-					http.setRequestTimeout(Math.ceil(timeoutMs / 1000))
-					http.sendRequest(
+					var id = http.sendRequest(
 						requestUrl,
 						{
 							method: 'get',
+							timeout: Math.ceil(timeoutMs / 1000),
 							headers: { Accept: 'application/json' },
 						},
 						function (response) {
@@ -304,6 +312,9 @@ var LocalNodePeertube = (function () {
 							})
 						}
 					)
+					control.cancel = function () {
+						if (id != null && http.abort) http.abort(id, function () {}, function () {})
+					}
 				})
 			})
 		}
@@ -322,15 +333,7 @@ var LocalNodePeertube = (function () {
 
 		controller =
 			typeof AbortController !== 'undefined' ? new AbortController() : null
-		timer = null
-
-		if (controller && timeoutMs) {
-			timer = setTimeout(function () {
-				try {
-					controller.abort()
-				} catch (e) {}
-			}, timeoutMs)
-		}
+		if (controller) control.cancel = function () { controller.abort() }
 
 		return doFetch(url, {
 			method: 'GET',
@@ -338,7 +341,6 @@ var LocalNodePeertube = (function () {
 			signal: controller ? controller.signal : undefined,
 		})
 			.then(function (res) {
-				if (timer) clearTimeout(timer)
 				if (!res || !res.ok) {
 					return Promise.reject({
 						code: (res && res.status) || -1,
@@ -349,7 +351,6 @@ var LocalNodePeertube = (function () {
 				return res.json()
 			})
 			.catch(function (err) {
-				if (timer) clearTimeout(timer)
 				if (err && err.code != null) return Promise.reject(err)
 				if (err && err.name === 'AbortError') {
 					return Promise.reject({ code: 20, message: 'timeout' })
@@ -392,8 +393,12 @@ var LocalNodePeertube = (function () {
 		var rawList = null
 		var archivedHosts = []
 		var listLoading = null
-		var videoCache = {}
-		var probeCache = {}
+		var listRetryAfter = 0
+		var videoCache = new Map()
+		var videoLoading = new Map()
+		var probeCache = new Map()
+		var probeLoading = new Map()
+		var destroyed = false
 		var nowFn =
 			typeof options.now === 'function'
 				? options.now
@@ -504,7 +509,7 @@ var LocalNodePeertube = (function () {
 		}
 
 		self.ensureList = function () {
-			if (swarms.length) return Promise.resolve(swarms)
+			if (destroyed || swarms.length || nowFn() < listRetryAfter) return Promise.resolve(swarms)
 			if (listLoading) return listLoading
 
 			listLoading = Promise.resolve()
@@ -515,14 +520,18 @@ var LocalNodePeertube = (function () {
 					return listFetch(listUrl)
 				})
 				.then(function (list) {
+					if (destroyed) return []
 					applyList(list)
 					writeCaches(list)
 					listLoading = null
+					if (!swarms.length) listRetryAfter = nowFn() + 15000
 					return swarms
 				})
 				.catch(function () {
+					if (destroyed) return []
 					var cached = readFullCache()
 					listLoading = null
+					listRetryAfter = nowFn() + 15000
 					if (cached) {
 						applyList(cached)
 						return swarms
@@ -808,23 +817,36 @@ var LocalNodePeertube = (function () {
 			})
 		}
 
+		// Expired IDs are rarely looked up again while scrolling a feed.
+		// Bound both caches without a periodic cleanup timer.
+		var remember = function (cache, key, value) {
+			if (destroyed) return
+			cache.delete(key)
+			cache.set(key, value)
+			if (cache.size > 200) cache.delete(cache.keys().next().value)
+		}
+
 		var probeHost = function (host) {
-			var entry = probeCache[host]
+			var entry = probeCache.get(host)
 			var t = nowFn()
 
 			if (entry && entry.expires > t) {
 				return Promise.resolve(entry.ok)
 			}
 
-			return httpGet(host, '/api/v1/videos?count=0', probeTimeout, options.fetch)
+			if (probeLoading.has(host)) return probeLoading.get(host)
+			var request = httpGet(host, '/api/v1/videos?count=0', probeTimeout, options.fetch)
 				.then(function () {
-					probeCache[host] = { ok: true, expires: t + probeTtl }
+					remember(probeCache, host, { ok: true, expires: t + probeTtl })
 					return true
 				})
 				.catch(function () {
-					probeCache[host] = { ok: false, expires: t + Math.min(probeTtl, 60000) }
+					remember(probeCache, host, { ok: false, expires: t + Math.min(probeTtl, 60000) })
 					return false
 				})
+				.finally(function () { probeLoading.delete(host) })
+			probeLoading.set(host, request)
+			return request
 		}
 
 		self.best = function (data) {
@@ -962,21 +984,21 @@ var LocalNodePeertube = (function () {
 		}
 
 		var videoCacheGet = function (id) {
-			var entry = videoCache[id]
+			var entry = videoCache.get(id)
 			if (!entry) return null
 			if (entry.expires <= nowFn()) {
-				delete videoCache[id]
+				videoCache.delete(id)
 				return null
 			}
 			return entry
 		}
 
 		var videoCacheSet = function (id, payload, ttl) {
-			videoCache[id] = {
+			remember(videoCache, id, {
 				data: payload,
 				error: !payload,
 				expires: nowFn() + (ttl || videoTtl),
-			}
+			})
 		}
 
 		var fetchVideoOnHosts = function (id, hosts) {
@@ -985,7 +1007,7 @@ var LocalNodePeertube = (function () {
 			var next = function () {
 				var host
 				var video
-				if (index >= hosts.length) {
+				if (destroyed || index >= hosts.length) {
 					return Promise.reject({ error: true })
 				}
 				host = hosts[index]
@@ -1043,7 +1065,8 @@ var LocalNodePeertube = (function () {
 				}
 			}
 
-			return self.ensureList().then(function () {
+			if (videoLoading.has(url)) return videoLoading.get(url)
+			var request = self.ensureList().then(function () {
 				var swarmInfo = getSwarm(parsed.host)
 				var swarmHosts =
 					(swarmInfo && swarmInfo.hosts) || [{ host: parsed.host }]
@@ -1093,7 +1116,9 @@ var LocalNodePeertube = (function () {
 						return Promise.reject(err || { error: true })
 					}
 				)
-			})
+			}).finally(function () { videoLoading.delete(url) })
+			videoLoading.set(url, request)
+			return request
 		}
 
 		self.videos = function (data) {
@@ -1174,8 +1199,11 @@ var LocalNodePeertube = (function () {
 			rawList = null
 			archivedHosts = []
 			listLoading = null
-			videoCache = {}
-			probeCache = {}
+			destroyed = true
+			videoCache.clear()
+			probeCache.clear()
+			videoLoading.clear()
+			probeLoading.clear()
 		}
 	}
 

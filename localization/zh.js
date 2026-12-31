@@ -66,6 +66,11 @@ _l.successcopied = "文本已成功复制"
 _l.confirmkeyLabel = "请确认你的密钥。 在表單中鍵入 <b>上傳二維碼 </b>"
 _l.repeatetocreate = "重复一遍，再次创建私钥"
 _l.confirmcreate = "创建账号"
+_l.accountBackupTitle = "助记词";
+_l.accountBackupHint = "请按顺序妥善保存这些单词。任何知道助记词的人都可以访问你的账号。";
+_l.accountBackupSaved = "我已保存助记词";
+_l.accountCopyFailed = "复制失败。请选中助记词并手动复制。";
+_l.accountSaveFailed = "无法在此设备上保存账号。请检查可用空间后重试。";
 
 
 //user activation

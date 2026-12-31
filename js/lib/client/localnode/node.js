@@ -18,6 +18,7 @@ var LocalNode = function (options, manager) {
 		service: null,
 	}
 	var serviceReconnectTimer = null
+	var serviceRetryMs = 60000
 	var WSS_SOFT_BOOST = 1.12
 	var CHAIN_MAX = 30
 	var clockNow =
@@ -223,6 +224,7 @@ var LocalNode = function (options, manager) {
 
 		if (!hash || !block.time || !height) return self
 
+		serviceRetryMs = 60000
 		lastblock = self.lastblock()
 
 		if (!lastblock || lastblock.height < height) {
@@ -264,7 +266,10 @@ var LocalNode = function (options, manager) {
 		}
 		wss.service = null
 		wssconnected = false
+		serviceRetryMs = 60000
+		invalidateRatingCache()
 	}
+	self.closeService = closeService
 
 	/**
 	 * Open service WSS in browser/Cordova (window.WebSocket) or when tests
@@ -272,6 +277,8 @@ var LocalNode = function (options, manager) {
 	 * on real outbound sockets.
 	 */
 	var canOpenServiceWss = function () {
+		if (!self.inited || !self.allowRpc) return false
+		if (manager && manager.isSuspended && manager.isSuspended()) return false
 		if (options.disableWss === true) return false
 		if (options.WebSocket) return true
 		if (
@@ -311,7 +318,7 @@ var LocalNode = function (options, manager) {
 			wssOpts.maxReconnectAttempts = options.maxReconnectAttempts
 		}
 
-		wss.service = new WssCtor(self, servicePayload, wssOpts).connect()
+		wss.service = new WssCtor(self, servicePayload, wssOpts)
 
 		wss.service.on('open', function () {
 			wssconnected = true
@@ -331,8 +338,10 @@ var LocalNode = function (options, manager) {
 			serviceReconnectTimer = clockTimeout(function () {
 				serviceReconnectTimer = null
 				serviceConnection()
-			}, 60000)
+			}, serviceRetryMs)
+			serviceRetryMs = Math.min(serviceRetryMs * 2, 300000)
 		})
+		wss.service.connect()
 	}
 
 	self.reservice = function () {
@@ -420,12 +429,7 @@ var LocalNode = function (options, manager) {
 			push.time = clockNow()
 			self.events.push(push)
 
-			if (!self.inited) {
-				var d = self.events.length - maxevents
-				if (d > 100) {
-					self.events = self.events.slice(d)
-				}
-			}
+			if (self.events.length >= maxevents) self.statistic.eventsfix()
 
 			self.eventsCount++
 			invalidateRatingCache()
@@ -757,9 +761,8 @@ var LocalNode = function (options, manager) {
 			key: self.key,
 			testing: self.testing,
 			stable: self.stable,
-			canuse:
-				self.canuse ||
-				(s.success > 0 && lastblock.height && !self.forbidUsage() ? true : false),
+			canuse: !!(self.inited && self.allowRpc && (self.canuse ||
+				(s.success > 0 && lastblock.height && !self.forbidUsage()))),
 			local: self.local || false,
 			peer: self.peer,
 			bchain: self.bchain,
@@ -801,7 +804,7 @@ var LocalNode = function (options, manager) {
 	 * Uses manager.requestRpc — not a second transport stack.
 	 * @returns {Promise<Array>} candidate LocalNode instances (not yet added)
 	 */
-	self.peers = function () {
+	self.peers = function (limit) {
 		var mgr = self.manager
 
 		if (!mgr || typeof mgr.requestRpc !== 'function') {
@@ -809,7 +812,7 @@ var LocalNode = function (options, manager) {
 		}
 
 		return mgr
-			.requestRpc(self, 'getpeerinfo', [], { path: '/public/' })
+			.requestRpc(self, 'getpeerinfo', [], { path: '/public/', background: true })
 			.then(function (result) {
 				var metas = LocalNode.mapPeerInfosToCandidates(result || [])
 				var out = []
@@ -817,9 +820,11 @@ var LocalNode = function (options, manager) {
 				var meta
 
 				for (i = 0; i < metas.length; i++) {
+					if (limit && out.length >= limit) break
 					meta = metas[i]
 					if (!meta) continue
-					out.push(new LocalNode(meta, mgr))
+					if (limit && (mgr.nodesmap[meta.key] || mgr.peers[meta.key])) continue
+					out.push(mgr.createCandidate ? mgr.createCandidate(meta) : new LocalNode(meta, mgr))
 				}
 
 				return out

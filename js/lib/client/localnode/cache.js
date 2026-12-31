@@ -369,6 +369,7 @@ var LocalNodeCache = (function () {
 		 * opts.updateRPCCache skips get and wait join (still set on success).
 		 */
 		self.wrap = function (method, params, opts, fetchFn) {
+			var session = waiting
 			var cachehash
 			var skip
 			var cached
@@ -407,7 +408,8 @@ var LocalNodeCache = (function () {
 			p = Promise.resolve()
 				.then(fetchFn)
 				.then(function (data) {
-					self.set(method, params, data, cachehash)
+					// clear() may have started a new session during this request.
+					if (session === waiting) self.set(method, params, data, cachehash)
 					return data
 				})
 

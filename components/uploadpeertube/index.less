@@ -3,6 +3,40 @@
 #uploadpeertube {
     width: 100%;
 
+    .video-error-details{
+        width: 100%;
+        min-width: 0;
+        margin-top: @rhythm;
+        font-size: 0.8em;
+        color: rgb(var(--text-color));
+        text-align: left;
+
+        summary{
+            cursor: pointer;
+            color: rgb(var(--color-txt-ac));
+        }
+
+        .hide-details{
+            display: none;
+        }
+
+        &[open]{
+            .show-details{ display: none; }
+            .hide-details{ display: inline; }
+        }
+
+        pre{
+            max-height: 160px;
+            overflow: auto;
+            white-space: pre-wrap;
+            word-break: break-word;
+            padding: @rhythm;
+            background: rgb(var(--background-secondary-theme));
+            border-radius: 6px;
+            user-select: text;
+        }
+    }
+
     .errorWrapper{
         display: flex;
         width: 100%;
@@ -11,6 +45,9 @@
 
         >div{
             padding : 4 * @rhythm;
+            width: 100%;
+            min-width: 0;
+            box-sizing: border-box;
         }
 
         .videoErrorHeading {
@@ -456,6 +493,7 @@
 
     .main-upload-fields {
         width: 38%;
+        min-width: 0;
     }
 
     .mainWrapper {
@@ -465,6 +503,7 @@
         top: 0;
         bottom: 0;
         right: 0;
+        overflow-y: auto;
     }
 
 
@@ -603,7 +642,8 @@
             justify-content: space-around;
             border-radius: 6px;
 
-            overflow: hidden;
+            overflow-x: hidden;
+            overflow-y: auto;
         }
     }
 

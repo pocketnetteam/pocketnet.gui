@@ -27,6 +27,10 @@ var EXCLUDE = {
 	'.gitignore': true,
 	'.github': true,
 	'.cursor': true,
+	'.claude': true,
+	'local-docs': true,
+	'pages': true,
+	'data': true,
 	'package.json': true,
 	'package-lock.json': true,
 	'pnpm-lock.yaml': true,
@@ -43,7 +47,7 @@ var EXCLUDE = {
 	'tests': true,
 	'docs': true,
 	// Mirror hosts serve static index.html only (no PHP/OG runtime).
-	'php': true
+	'.md': true
 };
 
 function parseArgs(argv) {

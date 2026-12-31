@@ -1,129 +1,268 @@
-#addaccount .work {
-  padding-top: 2em !important;
-  padding-bottom: 2em !important;
+.wnd.addaccountwnd .wndinner {
+  width: calc(100% - 32px);
+  max-width: 480px;
+  height: fit-content;
+  border-radius: 18px;
 }
-#addaccount .maket.leftPart {
+.wnd.addaccountwnd .wndinner .wndcontent {
+  position: relative;
+  top: 0;
+  bottom: 0;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 0;
+  border-radius: inherit;
+}
+#addaccount {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 32px;
+  color: rgb(var(--background-main-contrast));
+  background: rgb(var(--background-total-theme));
+  text-align: left;
+  line-height: 1.45;
+}
+#addaccount h2 {
+  margin: 0 0 24px;
+  font-size: 1.5em;
+  line-height: 1.25;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+#addaccount h2 i {
+  margin-right: 10px;
+  color: rgb(var(--color-txt-ac));
+  font-size: 0.9em;
+}
+#addaccount button,
+#addaccount .uploadFile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  font-size: 0.94em;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: normal;
+}
+#addaccount button:focus-visible,
+#addaccount .uploadFile:focus-visible,
+#addaccount button.focus,
+#addaccount .uploadFile.focus {
+  outline: 2px solid rgb(var(--color-bg-ac));
+  outline-offset: 3px;
+}
+#addaccount button:disabled,
+#addaccount .uploadFile:disabled {
+  cursor: default;
+  background: rgba(var(--background-main-contrast), 0.07);
+  border-color: transparent;
+  color: rgba(var(--background-main-contrast), 0.5);
+}
+#addaccount .createAccount {
+  width: 100%;
+  min-height: 62px;
+  padding: 12px 18px;
+  gap: 14px;
+  font-size: 1em;
+  text-align: left;
+  color: rgb(var(--background-main-contrast));
+  border: 1px solid rgba(var(--color-bg-ac), 0.18);
+  background: rgba(var(--color-bg-ac), 0.08);
+}
+#addaccount .createAccount i {
+  color: rgb(var(--color-txt-ac));
+  font-size: 1.2em;
+}
+#addaccount .createAccount .fa-chevron-right {
+  margin-left: auto;
+  font-size: 0.8em;
+}
+#addaccount .createAccount:hover {
+  border-color: rgb(var(--color-bg-ac));
+  background: rgba(var(--color-bg-ac), 0.14);
+}
+#addaccount .divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 20px 0;
+  font-size: 0.85em;
+  text-transform: lowercase;
+  color: rgba(var(--background-main-contrast), 0.66);
+}
+#addaccount .divider:before,
+#addaccount .divider:after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: rgb(var(--neutral-grad-1));
+}
+#addaccount label,
+#addaccount p {
+  font-size: 0.9em;
+  color: rgba(var(--background-main-contrast), 0.8);
+}
+#addaccount .keyField {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  padding-left: 15px;
+  border-radius: 11px;
+  border: 1px solid rgba(var(--background-main-contrast), 0.16);
+  color: rgba(var(--background-main-contrast), 0.66);
+}
+#addaccount .keyField:focus-within {
+  border-color: rgb(var(--color-bg-ac));
+  box-shadow: 0 0 0 3px rgba(var(--color-bg-ac), 0.12);
+}
+#addaccount .keyField .loginValue {
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px;
+  margin: 0;
+  border: 0;
+  font-size: 16px;
+  background: transparent;
+  color: rgb(var(--background-main-contrast));
+  outline: none;
+  box-shadow: none;
+}
+#addaccount .showPassword,
+#addaccount .copyPhrase {
+  background: transparent;
+  border: 0;
+  color: rgba(var(--background-main-contrast), 0.66);
+}
+#addaccount .showPassword:hover,
+#addaccount .copyPhrase:hover {
+  color: rgb(var(--color-txt-ac));
+}
+#addaccount .accountActions {
+  display: flex;
+  gap: 12px;
+  margin-top: 22px;
+}
+#addaccount .accountActions > * {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#addaccount .cancel,
+#addaccount .uploadFile {
+  background: transparent;
+  color: rgb(var(--background-main-contrast));
+  border: 1px solid rgba(var(--background-main-contrast), 0.16);
+}
+#addaccount .cancel:hover,
+#addaccount .uploadFile:hover {
   background: rgb(var(--background-main));
 }
-#addaccount .caption {
-  font-size: 4.1em;
-  font-weight: 100;
-  margin-bottom: 0.5em !important;
+#addaccount .uploadFile .elContent {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
 }
-#addaccount button {
-  min-width: 350px;
+#addaccount .uploadFile .fileUploader,
+#addaccount .uploadFile .elContent {
+  position: static;
+  height: auto;
 }
-#addaccount button.toRegistration {
-  min-width: 190px;
+#addaccount .uploadFile i {
+  font-size: 1.2em;
 }
-#addaccount .inputTable > div {
-  vertical-align: middle;
+#addaccount .accountBackup h2 {
+  margin-bottom: 12px;
+  outline: none;
 }
-#addaccount .inputTable > div .upload .fileUploader,
-#addaccount .inputTable > div .upload .fileUploader .elContent {
-  position: relative;
+#addaccount .accountBackup p {
+  margin: 0;
+  line-height: 1.55;
 }
-#addaccount .inputTable > div.actionButtonsWrapper {
-  width: 120px;
-  text-align: center;
+#addaccount .phrasePanel {
+  background: rgba(var(--background-main-contrast), 0.045);
+  border-radius: 14px;
+  padding: 0 16px;
+  margin: 20px 0;
 }
-#addaccount .inputTable > div.actionButtonsWrapper .fileUploader .inputWrapper input::-webkit-file-upload-button {
-  display: none;
+#addaccount .phrase {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px 8px;
+  margin: 0;
+  padding: 18px 0;
+  counter-reset: word;
+  list-style: none;
+  -webkit-user-select: text;
+  user-select: text;
 }
-#addaccount .inputTable > div.actionButtonsWrapper > div {
-  color: rgb(var(--color-txt-ac));
-  font-size: 0.8em;
+#addaccount .phrase li {
+  display: flex;
+  align-items: baseline;
+  font-weight: 600;
+  font-size: 0.94em;
+  overflow-wrap: anywhere;
 }
-#addaccount .sitelogin .form {
-  margin-top: 1.5em;
+#addaccount .phrase li:before {
+  counter-increment: word;
+  content: counter(word);
+  min-width: 2em;
+  font-size: 0.78em;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: rgba(var(--background-main-contrast), 0.66);
 }
-#addaccount .sitelogin .form .item {
-  margin-bottom: 1em;
+#addaccount .copyPhrase {
   width: 100%;
+  border-top: 1px solid rgba(var(--background-main-contrast), 0.16);
+  border-radius: 0;
+  font-size: 0.88em;
 }
-#addaccount .sitelogin .form .item.e {
-  margin-top: 2em;
+#addaccount .backupCheck {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
 }
-#addaccount .sitelogin .form .item .label {
-  width: 100%;
-  font-size: 0.9em;
-  color: rgb(var(--color-txt-ac));
-  font-weight: 700;
+#addaccount .backupCheck .saved {
+  margin: 0;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: rgb(var(--color-bg-ac));
+  cursor: pointer;
 }
-#addaccount .sitelogin .form .item input {
-  margin: 0 auto;
-  padding: 1em;
-  width: 100%;
-  font-size: 1.5em;
-  font-weight: 100;
-  background: rgb(var(--background-total-theme));
-  color: rgb(var(--color-txt-ac));
-  border: 1px solid transparent;
-  -moz-transition: 0.4s;
-  -o-transition: 0.4s;
-  -webkit-transition: 0.4s;
-  transition: 0.4s;
+#addaccount[aria-busy] {
+  cursor: progress;
+  opacity: 0.65;
 }
-#addaccount .sitelogin .form .item input:focus {
-  border: 1px solid rgb(var(--neutral-grad-1));
-  background: rgb(var(--background-total-theme));
-  color: rgb(var(--text-color));
-}
-#addaccount .sitelogin .form .item .validationFail {
-  color: rgb(var(--color-bad));
-  margin-left: 0.5em;
-  padding: 0.75em 0.5em;
-}
-.wnd.addaccountwnd .wndinner {
-  width: 100%;
-  height: 100%;
-  max-width: 570px;
-  max-height: 450px;
-}
-.wnd.addaccountwnd .wndcontent {
-  padding: 0;
-}
-.wnd.addaccountwnd #addaccount .work {
-  padding-top: 1em !important;
-  padding-bottom: 1em !important;
-}
-.wnd.addaccountwnd #addaccount .caption {
-  font-size: 2.1em;
-}
-.wnd.addaccountwnd #addaccount .inputTable > div {
-  vertical-align: middle;
-}
-.wnd.addaccountwnd #addaccount .inputTable > div .upload .fileUploader,
-.wnd.addaccountwnd #addaccount .inputTable > div .upload .fileUploader .elContent {
-  position: relative;
-}
-.wnd.addaccountwnd #addaccount .inputTable > div.actionButtonsWrapper {
-  width: 120px;
-  text-align: center;
-}
-.wnd.addaccountwnd #addaccount .inputTable > div.actionButtonsWrapper > div {
-  color: rgb(var(--color-txt-ac));
-  font-size: 0.8em;
-}
-/*t*/
 @media only screen and (max-width: 768px) {
-  #addaccount .work {
-    padding-top: 1em !important;
-    padding-bottom: 1em !important;
-    padding-left: 0.5em !important;
-    padding-right: 0.5em !important;
+  html:not(.mobileview) .wnd.addaccountwnd .wndinner {
+    height: fit-content !important;
+    width: calc(100% - 32px) !important;
   }
-  #addaccount .caption {
-    font-size: 2.1em;
+}
+@media only screen and (max-width: 480px) {
+  #addaccount {
+    padding: 24px 20px;
   }
-  #addaccount button {
-    width: 100%;
-    min-width: 0;
+  #addaccount h2 {
+    font-size: 1.3em;
   }
-  #addaccount button.toRegistration {
-    min-width: 0;
+  #addaccount .accountActions {
+    gap: 8px;
   }
-  #addaccount .inputTable > div.actionButtonsWrapper {
-    width: 50%;
+  #addaccount .accountActions > * {
+    padding: 10px 8px;
+    font-size: 0.88em;
+  }
+  #addaccount .phrase {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 10px;
   }
 }

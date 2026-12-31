@@ -9,6 +9,16 @@
 var LocalNodeProxy = function (app, options) {
 	var self = this
 	options = options || {}
+	var constants = typeof LocalNodeConstants !== 'undefined' ? LocalNodeConstants :
+		(typeof require === 'function' ? require('./constants.js') : {})
+	var idleMs = constants.IDLE_SUSPEND_MS || 300000
+	var schedule = options.setTimeout || setTimeout
+	var cancel = options.clearTimeout || clearTimeout
+	var idleTimer = null
+	var destroyed = false
+	var active = false
+	var paused = false
+	var events = null
 
 	self.app = app || null
 	self.transport =
@@ -78,8 +88,7 @@ var LocalNodeProxy = function (app, options) {
 		opts = {
 			transport: self.transport,
 			seedEnv: self.app || options.seedEnv || null,
-			bestapplyInterval:
-				options.bestapplyInterval != null ? options.bestapplyInterval : 5000,
+			bestapplyInterval: options.bestapplyInterval,
 			cache: self.cache || null,
 		}
 
@@ -304,26 +313,98 @@ var LocalNodeProxy = function (app, options) {
 
 	self._initPromise = null
 
-	self.init = function () {
+	self.suspend = function () {
+		if (idleTimer != null) cancel(idleTimer)
+		idleTimer = null
+		// Blocks may be missed while the service sockets are closed.
+		if (active && self.cache && self.cache.clear) self.cache.clear()
+		active = false
+		self._initPromise = null
+		if (self.manager && self.manager.suspend) self.manager.suspend()
+	}
+
+	self.touch = function () {
+		if (!active) return
+		if (idleTimer != null) cancel(idleTimer)
+		idleTimer = schedule(self.suspend, idleMs)
+		if (idleTimer && idleTimer.unref) idleTimer.unref()
+	}
+
+	var onPause = function () {
+		paused = true
+		self.suspend()
+	}
+
+	var onResume = function () {
+		paused = false
+	}
+
+	self.ensureActive = function (onDemand) {
 		var manager
 
+		if (destroyed) return Promise.reject({ code: -1, message: 'closed' })
+		if (paused) return Promise.reject({ code: -1, message: 'paused' })
+		if (typeof window !== 'undefined' && window.navigator && window.navigator.onLine === false) {
+			self.suspend()
+			return Promise.reject({ code: -1, message: 'offline' })
+		}
+		active = true
+		self.touch()
 		if (self._initPromise) return self._initPromise
+
+		if (!events && typeof window !== 'undefined') {
+			events = window.cordova && typeof document !== 'undefined' ? document : window
+			if (events.addEventListener) {
+				events.addEventListener('pause', onPause)
+				events.addEventListener('resume', onResume)
+				events.addEventListener('offline', self.suspend)
+			}
+		}
 
 		manager = buildManager()
 		if (!manager || typeof manager.init !== 'function') {
 			return Promise.resolve(self)
 		}
 
-		self._initPromise = manager.init().then(function () {
-			return self
-		})
+		// Respect an already populated, externally managed catalog.
+		if (onDemand && manager === options.manager && manager.nodes && manager.nodes.length &&
+			manager.isSuspended && !manager.isSuspended()) return Promise.resolve(self)
 
-		return self._initPromise
+		var init = manager.init().then(function () {
+			return self
+		}, function (err) {
+			if (self._initPromise === init) self._initPromise = null
+			throw err
+		})
+		self._initPromise = init
+		return init
+	}
+
+	self.init = self.ensureActive
+
+	// Use the first healthy seed without waiting for the whole discovery pass.
+	var startForRequest = function (demand) {
+		if (destroyed) return Promise.reject({ code: -1, message: 'closed' })
+		if (!self.manager && !self.transport && !self._managerOptions) return Promise.resolve()
+		var starting = !self._initPromise
+		var init = self.ensureActive(true)
+		if (!active || !self.manager || !self.manager.waitreadywithrating) return init
+		if (starting) init.catch(function () {})
+		return self.manager.waitreadywithrating(undefined, demand)
 	}
 
 	self.destroy = function () {
 		var p = Promise.resolve()
 		var store = self.store
+
+		destroyed = true
+		self.suspend()
+		if (events && events.removeEventListener) {
+			events.removeEventListener('pause', onPause)
+			events.removeEventListener('resume', onResume)
+			events.removeEventListener('offline', self.suspend)
+		}
+		events = null
 
 		if (self.manager && typeof self.manager.destroy === 'function') {
 			// Manager closes store when closeStoreOnDestroy is left default.
@@ -409,54 +490,15 @@ var LocalNodeProxy = function (app, options) {
 			})
 		}
 
-		if (!manager) {
-			return Promise.reject({ code: -1, message: 'nomanager' })
-		}
-
 		/**
 		 * Mirror proxy16 request/requestprobnew: wait/probe until a canuse node
 		 * exists (or catalog/health is exhausted), then dispatch.
 		 */
-		var ensureRpcNode = function () {
-			var selected = pickRpcNode(manager, opts)
-			var waitProbe
-
-			if (selected) {
-				return Promise.resolve(selected)
-			}
-
-			waitProbe = Promise.resolve(false)
-
-			if (typeof manager.waitreadywithrating === 'function') {
-				waitProbe = manager.waitreadywithrating().catch(function () {
-					return false
-				})
-			}
-
-			return waitProbe
-				.then(function () {
-					selected = pickRpcNode(manager, opts)
-					if (selected) return selected
-
-					// Still empty: actively probe remaining uninited (to MIN_NODES_COUNT).
-					if (typeof manager.probeSeedsHealth === 'function') {
-						return manager.probeSeedsHealth().then(function () {
-							return pickRpcNode(manager, opts)
-						})
-					}
-
-					return null
-				})
-				.then(function (n) {
-					if (!n) {
-						return Promise.reject({ code: -1, message: 'node' })
-					}
-					return n
-				})
-		}
-
-		return ensureRpcNode().then(function (selectedNode) {
-			node = selectedNode
+		return startForRequest(true).then(function () {
+			manager = self.manager
+			if (!manager) return Promise.reject({ code: -1, message: 'nomanager' })
+			node = active && pickRpcNode(manager, opts)
+			if (!node) return Promise.reject({ code: -1, message: 'node' })
 
 			dispatchOpts = {
 				allowlist: allowlist,
@@ -544,10 +586,6 @@ var LocalNodeProxy = function (app, options) {
 		if (!node && typeof manager.canuseNodes === 'function') {
 			node = manager.canuseNodes()[0] || null
 		}
-		if (!node && typeof manager.initednodes === 'function') {
-			node = manager.initednodes()[0] || null
-		}
-
 		if (!node) {
 			return Promise.reject('cantselect')
 		}
@@ -634,7 +672,7 @@ var LocalNodeProxy = function (app, options) {
 	 * PeerTube instances via ensureList + peertube.info() (system16 table shape).
 	 * Other keys are safe stubs so system16 can skip admin/stats paths.
 	 */
-	self.info = function () {
+	self.info = function (snapshot) {
 		var manager = self.manager
 		var canuse = 0
 		var nodeManager
@@ -665,7 +703,7 @@ var LocalNodeProxy = function (app, options) {
 		if (self.app && self.app.testpocketnet) testFlag = true
 		else if (typeof window !== 'undefined' && window.testpocketnet) testFlag = true
 
-		if (pt && typeof pt.ensureList === 'function') {
+		if (!snapshot && pt && typeof pt.ensureList === 'function') {
 			peertubeReady = pt.ensureList().then(
 				function () {
 					return typeof pt.info === 'function' ? pt.info() : {}
@@ -846,7 +884,7 @@ var LocalNodeProxy = function (app, options) {
 	 * One snapshot from current info() is enough for charts/panels that still call it.
 	 */
 	self.stats = function () {
-		return self.info().then(function (r) {
+		return self.info(!active).then(function (r) {
 			return {
 				stats: [
 					{
@@ -864,6 +902,19 @@ var LocalNodeProxy = function (app, options) {
 	 */
 	self.fetch = function (path, data) {
 		var p = path || ''
+		if (destroyed) return Promise.reject({ code: -1, message: 'closed' })
+		// Registration and other proxy-list scans read info on every proxy.
+		// Serve snapshots without starting nodes or prolonging their lifetime.
+		if (/^\/?nodes\/(select|get|canchange)$/.test(p)) {
+			return startForRequest().then(function () {
+				if (!active) return Promise.reject({ code: -1, message: 'suspended' })
+				return dispatchFetch(p, data)
+			})
+		}
+		return dispatchFetch(p, data)
+	}
+
+	var dispatchFetch = function (p, data) {
 		var peertubePath
 
 		if (p === 'ping' || p === '/ping') {
@@ -871,7 +922,7 @@ var LocalNodeProxy = function (app, options) {
 		}
 
 		if (p === 'info' || p === '/info') {
-			return self.info()
+			return self.info(!active)
 		}
 
 		if (p === 'stats' || p === '/stats') {
@@ -929,6 +980,10 @@ var LocalNodeProxy = function (app, options) {
 	 * - Otherwise reject so Api treats localnodes as down (pingerror → UI unavailable).
 	 */
 	self.ping = function () {
+		return startForRequest().then(evaluatePing)
+	}
+
+	var evaluatePing = function () {
 		var manager = self.manager
 		var result
 		var err
@@ -982,6 +1037,9 @@ var LocalNodeProxy = function (app, options) {
 			return Promise.reject(err)
 		}
 
+		if (destroyed || (manager && !active)) {
+			return Promise.reject({ code: -1, message: 'nolocalnodes' })
+		}
 		if (!manager) {
 			result = {
 				session: 'localnodes',
@@ -992,29 +1050,7 @@ var LocalNodeProxy = function (app, options) {
 			return Promise.resolve(result)
 		}
 
-		if (
-			(typeof manager.hasRatedNode === 'function' && manager.hasRatedNode()) ||
-			(typeof manager.canuseNodes === 'function' &&
-				manager.canuseNodes().length)
-		) {
-			return evaluate()
-		}
-
-		if (typeof manager.waitreadywithrating !== 'function') {
-			return evaluate()
-		}
-
-		return manager.waitreadywithrating().then(function (ok) {
-			if (!ok) {
-				err = {
-					code: -1,
-					message: 'nolocalnodes',
-				}
-				console.log('[localnode] ping', err)
-				return Promise.reject(err)
-			}
-			return evaluate()
-		})
+		return evaluate()
 	}
 
 	self.isEnabled = function () {

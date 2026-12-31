@@ -399,7 +399,7 @@ var ProxyNode = function(meta, app){
 
     self.host = meta.host || ""
     self.port = meta.port || 0
-    self.wss = meta.wss || 0
+    self.wss = meta.wss || meta.ws || 0
 
     self.id = self.host + ":" + self.port + ":" + self.wss
 
@@ -434,7 +434,7 @@ var Proxy16 = function(meta, app, api){
     self.enabled = true
     self.currentBlock = 0
 
-    nodes = []
+    var nodes = []
 
     var state = {
         hash : [],
@@ -671,7 +671,13 @@ var Proxy16 = function(meta, app, api){
             },
             get : () => {
                 return self.fetch('nodes/get').then(r => {
-                    internal.node.manage.addlist(r.nodes)
+                    // The local manager returns a complete keyed snapshot.
+                    if (self.localnodes) {
+                        nodes = _.map(r.nodes, entry => new ProxyNode(entry.node, app))
+                    }
+                    else {
+                        internal.node.manage.addlist(r.nodes)
+                    }
 
                     return Promise.resolve(r)
                 })
@@ -868,12 +874,7 @@ var Proxy16 = function(meta, app, api){
             }
         }
 
-        if (self.localnodes && self.localNodeProxy && self.localNodeProxy.init) {
-            return self.localNodeProxy.init().then(function () {
-                return Promise.resolve()
-            })
-        }
-
+        // Local nodes start on demand, even when registered as a fallback.
         return Promise.resolve()
 
         // return self.refreshNodes()
@@ -1812,6 +1813,9 @@ var Api = function(app){
     }
 
     self.destroy = function(){
+        _.each(proxies, function(proxy){
+            if (proxy.localnodes) proxy.destroy()
+        })
         proxies = []
         inited = false
 

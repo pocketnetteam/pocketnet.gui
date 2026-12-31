@@ -366,14 +366,37 @@ var LocalNodeTransport = (function () {
 		}
 	}
 
-	var requestBrowser = function (opts) {
+	// One deadline covers URL resolution, native callbacks and the entire
+	// response body. The WebView may lose a callback during a network change.
+	var withDeadline = function (timeoutMs, signal, run) {
+		var timer
+		var abort
+		var control = { stopped: false }
+		return new Promise(function (resolve, reject) {
+			abort = function () {
+				if (control.stopped) return
+				control.stopped = true
+				reject({ code: 20, message: 'timeout' })
+				try {
+					if (control.cancel) control.cancel()
+				} catch (e) {}
+			}
+			if (signal && signal.aborted) return abort()
+			if (signal) signal.addEventListener('abort', abort)
+			timer = setTimeout(abort, timeoutMs)
+			run(control).then(resolve, reject)
+		}).finally(function () {
+			clearTimeout(timer)
+			if (signal) signal.removeEventListener('abort', abort)
+		})
+	}
+
+	var requestBrowser = function (opts, control) {
 		var url = opts.url
 		var method = String(opts.method || 'POST').toUpperCase()
 		var headers
 		var body = opts.body
-		var timeoutMs = resolveTimeoutMs(opts)
 		var controller = null
-		var timer = null
 		var fetchOpts
 		var relay
 		var debugMethod = rpcMethodFromBody(body)
@@ -407,14 +430,10 @@ var LocalNodeTransport = (function () {
 			body: body
 		}
 
-		if (typeof AbortController !== 'undefined' && timeoutMs) {
+		if (typeof AbortController !== 'undefined') {
 			controller = new AbortController()
 			fetchOpts.signal = controller.signal
-			timer = setTimeout(function () {
-				try {
-					controller.abort()
-				} catch (e) {}
-			}, timeoutMs)
+			control.cancel = function () { controller.abort() }
 		}
 
 		if (typeof fetch !== 'function') {
@@ -423,8 +442,6 @@ var LocalNodeTransport = (function () {
 
 		return fetch(url, fetchOpts)
 			.then(function (response) {
-				if (timer) clearTimeout(timer)
-
 				var status = response && response.status
 
 				return response.text().then(function (text) {
@@ -444,8 +461,6 @@ var LocalNodeTransport = (function () {
 				})
 			})
 			.catch(function (err) {
-				if (timer) clearTimeout(timer)
-
 				if (err && err.code != null && err.message != null) {
 					return Promise.reject(err)
 				}
@@ -478,7 +493,7 @@ var LocalNodeTransport = (function () {
 		return {}
 	}
 
-	var requestCordova = function (opts) {
+	var requestCordova = function (opts, control) {
 		var http = getCordovaHttp()
 		var method
 		var headers
@@ -516,14 +531,16 @@ var LocalNodeTransport = (function () {
 		// Relies on existing app cleartext / trust nocheck init; do not call setServerTrustMode here.
 		// Tor: same rewrite as service-worker torAnswerCordova when isUseWithTor.redirect.
 		return resolveCordovaRequestUrl(opts.url).then(function (requestUrl) {
+			if (control.stopped) return
 			return new Promise(function (resolve, reject) {
-				http.sendRequest(
+				var id = http.sendRequest(
 					requestUrl,
 					options,
 					function (response) {
 						var status = response && response.status
 						var parsed
 
+						if (control.stopped) return
 						try {
 							parsed = parseJsonBody(response && response.data)
 						} catch (e) {
@@ -580,11 +597,15 @@ var LocalNodeTransport = (function () {
 						})
 					}
 				)
+				control.cancel = function () {
+					if (id != null && http.abort) http.abort(id, function () {}, function () {})
+				}
 			})
 		})
 	}
 
 	var api = {
+		withDeadline: withDeadline,
 		DEFAULT_RELAY_BASE: DEFAULT_RELAY_BASE,
 		DEFAULT_TIMEOUT_MS: DEFAULT_TIMEOUT_MS,
 		CORDVA_TOR_HTTP_BASE: CORDVA_TOR_HTTP_BASE,
@@ -686,11 +707,10 @@ var LocalNodeTransport = (function () {
 
 			var resolved = resolveMode()
 
-			if (resolved === 'cordova') {
-				return requestCordova(opts)
-			}
-
-			return requestBrowser(opts)
+			return withDeadline(resolveTimeoutMs(opts), opts.signal, function (control) {
+				if (resolved === 'cordova') return requestCordova(opts, control)
+				return requestBrowser(opts, control)
+			})
 		}
 	}
 

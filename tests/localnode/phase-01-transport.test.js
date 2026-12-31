@@ -211,6 +211,53 @@ test('request rejects missing url', async () => {
 	)
 })
 
+test('browser deadline covers a stalled response body after headers arrive', async () => {
+	Transport.setMode('browser')
+	Transport.setRelayAllowed(true)
+	let signal
+	global.fetch = async (url, opts) => {
+		signal = opts.signal
+		return { status: 200, text: () => new Promise(() => {}) }
+	}
+	await assert.rejects(Transport.request({
+		url: 'http://node.example:38081/public/', timeout: 20,
+	}), { code: 20 })
+	assert.equal(signal.aborted, true)
+})
+
+test('native request is aborted on suspend and detaches the signal listener', async () => {
+	const { getEventListeners } = require('node:events')
+	const controller = new AbortController()
+	const aborted = []
+	let sent
+	const started = new Promise(resolve => { sent = resolve })
+	global.window = { cordova: { plugin: { http: {
+		sendRequest() { sent(); return 17 },
+		abort(id) { aborted.push(id) },
+	} } } }
+	const request = Transport.request({
+		url: 'https://node.example:38881/public/', signal: controller.signal,
+	})
+	await started
+	controller.abort()
+	await assert.rejects(request, { code: 20 })
+	assert.deepEqual(aborted, [17])
+	assert.equal(getEventListeners(controller.signal, 'abort').length, 0)
+})
+
+test('late native URL resolution after timeout never sends the request', async () => {
+	let sent = 0
+	let release
+	Transport.setCordovaTorResolver(() => new Promise(resolve => { release = resolve }))
+	global.window = { cordova: { plugin: { http: { sendRequest() { sent++ } } } } }
+	await assert.rejects(Transport.request({
+		url: 'https://node.example:38881/public/', timeout: 20,
+	}), { code: 20 })
+	release('https://node.example:38881/public/')
+	await new Promise(resolve => setImmediate(resolve))
+	assert.equal(sent, 0)
+})
+
 test('browser request rewrites through relay; parses JSON; no real network', async () => {
 	Transport.setMode('browser')
 	Transport.setRelayAllowed(true)
